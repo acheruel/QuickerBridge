@@ -83,6 +83,6 @@ def test_schema_17_migration():
     old["model"]["precision"] = "fine"
     old["model"]["joint"] = {"enabled": True, "x": 13, "kind": "hinge", "keep": "both"}
     data = validate_project(json.dumps(old))
-    assert data["schema_version"] == SCHEMA_VERSION == 17
+    assert data["schema_version"] == SCHEMA_VERSION >= 17  # 18 in v1.04
     assert data["model"]["precision"] == "auto"
     assert data["model"]["joint"]["kind"] == "hinge"  # legacy joint kept

@@ -402,11 +402,27 @@ class Distribution(InputModel):
     skew: float = Field(default=8.5, ge=0, le=45)  # ψ, degrees
     h_left: float = Field(default=3.0, ge=0, le=30)  # integral abutment height, m
     h_right: float = Field(default=3.0, ge=0, le=30)
+    # v1.04: Le of the ends fixed or on springs: "integral" = Figure 5.1 d)
+    # (0.6 L, 0.25 (L1+L2)), "frame" = rigid frame or integral bridge of
+    # S6-25 Figure C5.7 (0.5 L, 0.20 (L1+L2)); both use 0.15 L + h there.
+    le_method: Literal["integral", "frame"] = "integral"
+    # v1.04: Le entered by hand, keyed "span:k" (M+) or "support:k" (M−), m.
+    le_override: dict[str, float] = Field(default_factory=dict)
     girder: Literal["interior", "exterior"] = "interior"
     state: Literal["ULS", "FLS"] = "ULS"
     # Skew factor Fs on the permanent-load shear and reactions of the
     # exterior girder / exterior slab portion (5.6.6.2), when FT is applied.
     fs_dead: bool = True
+
+    @model_validator(mode="after")
+    def _check_le_override(self):
+        for key, value in self.le_override.items():
+            kind, _, k = key.partition(":")
+            if kind not in ("span", "support") or not k.isdigit() or int(k) < 1:
+                raise ValueError(f"le_override key {key!r}")
+            if not 0 < value <= 200:
+                raise ValueError("le_override values are in (0, 200] m")
+        return self
 
 
 V0997_RESISTANCE = (

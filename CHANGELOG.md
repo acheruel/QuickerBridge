@@ -1,5 +1,26 @@
 # QuickerBridge — version history
 
+## What's new in 1.04
+
+- **Rigid frames and integral bridges, single or continuous span (S6-25 Figure C5.7).**
+  When an end support is fixed or on a rotational spring, the FT window offers
+  "Fixed ends (Le)": *Integral (5.1 d)* (as before: 0.6 L in the end span,
+  0.25 (L1 + L2) at the piers) or *Rigid frame (C5.7)* (0.5 L in every span,
+  0.15 L + h at the legs, 0.20 (L1 + L2) at the piers). h becomes the frame height. Without
+  a fixed end, a short note explains how to model a frame (fixed or spring abutments).
+  The frame legs themselves are still modelled through the end fixity or spring.
+- **Le adjustable by hand for every sub-part**, for all bridge types of the FT window
+  (slab on girders, slabs, decks on steel girders): "Adjust Le by hand" lists every span
+  (M+) and support (M−) with the Le of the figure; an entered value replaces it (rule
+  "manual" in the tables and the Excel sheet), the 3 m / 60 m limits of 5.6.4.6 still
+  apply and the zone extents are unchanged. An empty cell returns to the figure.
+- Project schema 18 (new `distribution.le_method` and `distribution.le_override`). Older
+  projects open with the previous Le (Figure 5.1 d) and no value by hand): no result
+  changes.
+- The FT window, when left open, now redraws its inputs when a project or example is
+  opened (it kept the previous project's values on screen).
+- Includes 1.03 (published on 2026-11-18 from another session).
+
 ## What's new in 1.03
 
 - **Independent structures no longer load each other.** On a bridge split into

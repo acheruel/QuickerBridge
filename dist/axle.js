@@ -78,14 +78,18 @@ function renderAxleView(){
  if(axleDeck()){inputs.splice(inputs.indexOf(common[1]),1);
   if(['steel_grid','wood_laminated'].includes(d.bridge_type))inputs.push(field('deckThickness','distribution.deck_thickness',d.deck_thickness??150,'',{min:10,max:600}));
   inputs.push(field('wheelEdge','distribution.wheel_edge',d.wheel_edge??0.6,'',{min:0,max:3}));}
- if(left)inputs.push(field('hLeft','distribution.h_left',d.h_left,'',{min:0,max:30}));
- if(right)inputs.push(field('hRight','distribution.h_right',d.h_right,'',{min:0,max:30}));
- host.innerHTML=`<div class="axle-view"><div class="axle-inputs"><div class="axle-grid">${inputs.join('')}</div><div class="axle-choice">${axleChoice()}</div></div><div id="axle-results"></div><details class="axle-notes"><summary>${t('axleNotes')}</summary><div class="method-content"><h3>${t('axleDefsTitle')}</h3><dl class="axle-defs">${axleDefinitions().map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl><h3>${t('axleMethod')}</h3><p>${t('axleMethodBody')}</p>${axleSlab()?`<p>${t('axleSlabNote')}</p>`:''}${axleDeck()?`<p>${t('axleDeckNote')}</p>`:''}<h3>${t('axleInterpret')}</h3><p>${t('axleInterpretBody')}</p><p>${t('axleApplyBody')}</p></div></details></div>`;
+ // v1.04: fixed or spring ends: integral abutment (Fig. 5.1 d) or rigid frame (Fig. C5.7).
+ const frame=d.le_method==='frame';
+ if(left||right)inputs.push(select('leMethod','distribution.le_method',d.le_method||'integral',[['integral',t('leIntegral')],['frame',t('leFrame')]]));
+ if(left)inputs.push(field(frame?'hLeftFrame':'hLeft','distribution.h_left',d.h_left,'',{min:0,max:30}));
+ if(right)inputs.push(field(frame?'hRightFrame':'hRight','distribution.h_right',d.h_right,'',{min:0,max:30}));
+ host.innerHTML=`<div class="axle-view"><div class="axle-inputs"><div class="axle-grid">${inputs.join('')}</div><div class="axle-choice">${axleChoice()}</div>${left||right?'':`<p class="help axle-frame-hint">${t('leFrameHint')}</p>`}<details class="axle-le" id="axle-le"${Object.keys(d.le_override||{}).length?' open':''}><summary>${t('leManualTitle')}</summary><div id="axle-le-grid"></div></details></div><div id="axle-results"></div><details class="axle-notes"><summary>${t('axleNotes')}</summary><div class="method-content"><h3>${t('axleDefsTitle')}</h3><dl class="axle-defs">${axleDefinitions().map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl><h3>${t('axleMethod')}</h3><p>${t('axleMethodBody')}</p>${axleSlab()?`<p>${t('axleSlabNote')}</p>`:''}${axleDeck()?`<p>${t('axleDeckNote')}</p>`:''}<h3>${t('axleInterpret')}</h3><p>${t('axleInterpretBody')}</p><p>${t('axleApplyBody')}</p></div></details></div>`;
  renderAxleResults();
 }
 function renderAxleResults(){
  const host=$('#axle-results');if(!host)return;
  if(!axleData){host.innerHTML=`<p class="help">${t('axleComputing')}</p>`;return;}
+ axleLeGrid();
  const a=axleData,dv=a.derived,nspan=dv.spans.length,d=axleSettings();
  const cols=[];
  for(let s=1;s<=nspan+1;s++){
@@ -106,7 +110,7 @@ function renderAxleResults(){
  const block=state=>{
   let h=`<h3>${t(state==='ULS'?'ulsState':'flsState')}</h3><table class="axle-table-view${state===d.state?' selected':''}">${head}<tbody>`;
   // v0.9.96: general expression, then its numeric application (two rows).
-  h+=row(t('axleLeRule'),c=>`<td>Le = ${esc(c.rule)}</td>`)+row('Le (m)',c=>`<td>${axleLeApplied(c)}</td>`);
+  h+=row(t('axleLeRule'),c=>`<td>Le = ${c.rule==='manual'?`<em>${t('leManual')}</em>`:esc(c.rule)}</td>`)+row('Le (m)',c=>`<td>${axleLeApplied(c)}</td>`);
   // Slab bridges: same tables for both portions, no γc / γe (Tables 5.1 / 5.2).
   if(dv.Be!==undefined){
    h+=group(t('axleMoment'))+row('DT',c=>cell(state,'interior','moment',c,'DT'))+row('λ',c=>cell(state,'interior','moment',c,'lambda'))+row('FT',c=>cell(state,'interior','moment',c,'FT'),'axle-ftrow');
@@ -284,3 +288,47 @@ Object.assign(words.en,{deck_steel_grid:'Steel grid deck on steel girders',deck_
 // ---- v1.03: the summary table shows FT V without the skew factor ----
 Object.assign(words.fr,{axleFsNote:'FT V est affiché sans le coefficient de biais. Le calcul applique FT V × Fs au cisaillement de la poutre (ou portion) extérieure.'});
 Object.assign(words.en,{axleFsNote:'FT V is shown without the skew factor. The analysis applies FT V × Fs to the shear of the exterior girder (or portion).'});
+
+// ---- v1.04: rigid frames (S6-25 Fig. C5.7) and Le entered by hand ----
+// The grid is rebuilt only when the list of sub-parts changes, so typing keeps
+// the focus; an empty cell takes the Le of the figure (shown as placeholder).
+let axleLeKeys='';
+function axleLeOrder(k){const [kind,n]=k.split(':');return 2*Number(n)-(kind==='support'?1:0);}
+function axleLeGrid(){
+ const host=$('#axle-le-grid'),fig=axleData?.derived?.le_figure;if(!host||!fig)return;
+ const man=axleSettings().le_override||{},keys=Object.keys(fig).sort((a,b)=>axleLeOrder(a)-axleLeOrder(b));
+ const sig=keys.join()+'|'+lang;
+ if(sig!==axleLeKeys||!host.firstChild){
+  axleLeKeys=sig;
+  host.innerHTML=`<div class="axle-le-grid">${keys.map(k=>`<label class="field"><span>${axleWhere(k)} <small>${k.startsWith('span')?'M+':'M−'}</small></span><input type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-le="${k}" value="${qbFmtInput(man[k])}"><small class="axle-le-auto" data-le-auto="${k}"></small></label>`).join('')}</div><p class="help">${t('leManualHelp')}</p><button type="button" class="axle-le-reset" id="axle-le-reset">${t('leManualReset')}</button>`;
+ }
+ for(const k of keys){
+  const inp=host.querySelector(`[data-le="${k}"]`),note=host.querySelector(`[data-le-auto="${k}"]`);
+  if(inp){inp.placeholder=fmt(fig[k][0],2);if(document.activeElement!==inp)inp.value=qbFmtInput(man[k]);}
+  if(note)note.textContent=`${t('leFigure')}${lang==='fr'?' :':':'} ${fig[k][1]} = ${fmt(fig[k][0],2)} m`;
+ }
+}
+function axleLeCommit(){if(axleApplied())changed();else{updateProjectState();axleChanged();}}
+document.addEventListener('change',e=>{
+ const el=e.target,k=el.dataset?.le;if(!k||!model)return;
+ const d=axleSettings();d.le_override={...(d.le_override||{})};
+ // Free text like the other fields (comma in French, simple expressions).
+ const v=qbParse(el.value),bad=v!==null&&!(v>0&&v<=200);el.classList.toggle('num-err',bad);
+ if(bad)return;
+ if(v===null)delete d.le_override[k];else d.le_override[k]=+v.toPrecision(12);
+ axleLeCommit();
+});
+document.addEventListener('click',e=>{
+ if(e.target.id!=='axle-le-reset'||!model)return;
+ axleSettings().le_override={};$$('#axle-le-grid [data-le]').forEach(el=>el.value='');axleLeCommit();
+});
+Object.assign(words.fr,{leMethod:'Extrémités encastrées (Le)',leIntegral:'Culée intégrale (5.1 d)',leFrame:'Portique (C5.7)',hLeftFrame:'Hauteur du portique h₁ (m)',hRightFrame:'Hauteur du portique h₂ (m)',
+ leFrameHint:'Portique ou pont intégral : encastrez les culées ou donnez-leur un ressort (onglet Structure) pour obtenir les Le de la figure C5.7.',
+ leManualTitle:'Ajuster Le à la main',leManual:'manuel',leFigure:'Figure',leManualReset:'Revenir aux Le des figures',
+ leManualHelp:'Une case vide prend le Le de la figure. Une valeur saisie remplace Le pour cette travée (M+) ou cet appui (M−); les limites de 3 et 60 m (art. 5.6.4.6) s’appliquent toujours et l’étendue des zones ne change pas.'});
+Object.assign(words.en,{leMethod:'Fixed ends (Le)',leIntegral:'Integral (5.1 d)',leFrame:'Rigid frame (C5.7)',hLeftFrame:'Frame height h₁ (m)',hRightFrame:'Frame height h₂ (m)',
+ leFrameHint:'Rigid frame or integral bridge: fix the abutments or give them a spring (Structure tab) to get the Le of Figure C5.7.',
+ leManualTitle:'Adjust Le by hand',leManual:'manual',leFigure:'Figure',leManualReset:'Back to the Le of the figures',
+ leManualHelp:'An empty cell takes the Le of the figure. A value replaces Le for that span (M+) or support (M−); the 3 m and 60 m limits (cl. 5.6.4.6) still apply and the zone extents do not change.'});
+// v1.04: a project opened while the FT window is open redraws its inputs.
+{const ap=applyProject;applyProject=function(){const r=ap.apply(this,arguments);axleLeKeys='';if(axleDialogOpen())renderAxleView();return r;};}

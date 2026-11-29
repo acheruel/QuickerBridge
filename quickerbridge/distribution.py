@@ -20,7 +20,10 @@ Le follows Figure 5.1: simple spans L; continuous spans 0.75 L (end span),
 the S6-25 value replacing the 0.25 of earlier editions in Figure 5.1 a). An
 integral abutment (fixed or spring end support) follows Figure 5.1 d): 0.6 L in
 the adjacent span, 0.15 L + h at the abutment and 0.25 (L1 + L2) at the pier.
-An isostatic span splits the bridge into independent chains.
+v1.04: a rigid frame or integral bridge may instead follow S6-25 Figure C5.7
+(0.5 L in the end span, 0.15 L + h at the leg, 0.20 (L1 + L2) at the piers),
+and any Le may be entered by hand. An isostatic span splits the bridge into
+independent chains.
 """
 
 import math
@@ -71,7 +74,35 @@ def skew_factor(length: float, spacing: float, skew_deg: float) -> float:
 
 
 def effective_spans(model: Model, h_left: float, h_right: float):
-    """Le of every positive-moment span and negative-moment support (Fig. 5.1)."""
+    """Le of every positive-moment span and negative-moment support (Fig. 5.1).
+
+    v1.04: ``le_method == "frame"`` takes S6-25 Figure C5.7 at the fixed or
+    spring ends (0.5 L, 0.20 (L1+L2)); ``le_override`` replaces any Le by a
+    value entered by hand (rule "manual"; the zones keep their extent)."""
+    positive, negative = _figure_spans(model, h_left, h_right)
+    manual = model.distribution.le_override
+    if not manual:
+        return positive, negative
+    positive = [
+        (k, manual[f"span:{k + 1}"], "manual") if f"span:{k + 1}" in manual else p
+        for p in positive
+        for k in [p[0]]
+    ]
+    negative = [
+        (
+            (k, manual[f"support:{k + 1}"], "manual", *z[3:])
+            if f"support:{k + 1}" in manual
+            else z
+        )
+        for z in negative
+        for k in [z[0]]
+    ]
+    return positive, negative
+
+
+def _figure_spans(model: Model, h_left: float, h_right: float):
+    """Le from the figures alone (no value entered by hand)."""
+    frame = model.distribution.le_method == "frame"
     spans = model.spans
     n = len(spans)
     lengths = [s.length for s in spans]
@@ -101,14 +132,16 @@ def effective_spans(model: Model, h_left: float, h_right: float):
             positive.append((a, lengths[a], "L"))
             continue
         for k in range(a, b + 1):
-            if (k == a and left) or (k == b and right):
+            fixed_end = (k == a and left) or (k == b and right)
+            if fixed_end and not frame:
                 positive.append((k, 0.6 * lengths[k], "0,6 L"))
-            elif k in (a, b):
+            elif k in (a, b) and not fixed_end:
                 positive.append((k, 0.75 * lengths[k], "0,75 L"))
-            else:
+            else:  # interior span, or fixed end of a rigid frame (Fig. C5.7)
                 positive.append((k, 0.5 * lengths[k], "0,5 L"))
-        factor = PIER_FACTOR_INTEGRAL if (left or right) else PIER_FACTOR
-        label = "0,25 (L1+L2)" if (left or right) else "0,20 (L1+L2)"
+        figure_d = (left or right) and not frame
+        factor = PIER_FACTOR_INTEGRAL if figure_d else PIER_FACTOR
+        label = "0,25 (L1+L2)" if figure_d else "0,20 (L1+L2)"
         # The last element is the negative-moment zone along the bridge: the
         # same fraction of each adjacent span as in Le (Figure 5.1).
         if left:
@@ -219,9 +252,23 @@ def gamma_e(girders, le, dve):
 def truck_fraction(model: Model) -> dict:
     d = model.distribution
     if d.bridge_type in ("slab", "voided_slab"):
-        return slab_fraction(model)
-    if d.bridge_type in DECKS:
-        return deck_fraction(model)
+        result = slab_fraction(model)
+    elif d.bridge_type in DECKS:
+        result = deck_fraction(model)
+    else:
+        result = girder_fraction(model)
+    # v1.04: Le from the figures, shown next to the values entered by hand.
+    positive, negative = _figure_spans(model, d.h_left, d.h_right)
+    result["derived"]["le_figure"] = {
+        **{f"span:{k + 1}": [clamp_le(le), rule] for k, le, rule in positive},
+        **{f"support:{z[0] + 1}": [clamp_le(z[1]), z[2]] for z in negative},
+    }
+    return result
+
+
+def girder_fraction(model: Model) -> dict:
+    """Slab-on-girder bridges (5.6.4)."""
+    d = model.distribution
     N, S, Sc, Wc = d.girders, d.spacing, d.overhang, d.carriageway
     n = design_lanes(Wc)
     rl = lane_factor(n)
@@ -551,7 +598,10 @@ def slab_fraction(model: Model) -> dict:
     if any(not 3 <= le <= 60 for _, le, *_ in positive + negative):
         warnings.append("le_clamped")
     lengths = [s.length for s in model.spans]
-    simple = {k for k, _, rule in positive if rule == "L"}
+    # v1.04: from the figures, a span with Le entered by hand stays simple.
+    simple = {
+        k for k, _, rule in _figure_spans(model, d.h_left, d.h_right)[0] if rule == "L"
+    }
     fs = [slab_skew_factor(d.skew, i not in simple) for i in range(len(lengths))]
     minimum = {"ULS": 1.05 * n * rl / Be, "FLS": 1.05 / Be}
     rows = []

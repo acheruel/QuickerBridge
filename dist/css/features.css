@@ -289,3 +289,13 @@ dialog.qb-float.dragging{opacity:.94;box-shadow:0 24px 60px #0b1e2b55}
 .reaction-plot .r-hit{cursor:pointer}
 .reaction-plot .r-hit:hover{opacity:.75}
 .reaction-row .chart-label small+small{margin-top:2px;font-size:.6rem}
+/* v1.04: Le entered by hand, under the FT inputs */
+.axle-le{grid-column:1/-1;margin:4px 0 0}
+.axle-le summary{cursor:pointer;font-size:.85rem;color:#2c5266}
+.axle-le-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:4px 10px;margin:6px 0 2px}
+.axle-le-grid .field{margin:0}
+.axle-le-auto{display:block;font-size:.72rem;color:#5d7684;margin-top:1px}
+.axle-frame-hint{grid-column:1/-1;margin:2px 0 0}
+.axle-le-reset{border:0;background:none;padding:0;color:#2c5266;text-decoration:underline;cursor:pointer;font:inherit;font-size:.8rem}
+.axle-le-grid input::placeholder{color:#a3b3bc;font-style:italic}
+.axle-le-grid input:not(:placeholder-shown){background:#fff6e0;border-color:#c9a24f}

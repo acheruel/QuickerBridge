@@ -74,6 +74,11 @@ THERMAL_HEADERS = {
 }
 
 
+def le_rule(rule: str, fr: bool) -> str:
+    """v1.04: Le entered by hand reads \"manuel\" / \"manual\"."""
+    return ("manuel" if fr else "manual") if rule == "manual" else rule
+
+
 def rows(result, language):
     seen = set()
     for row in result["table"]:
@@ -181,7 +186,7 @@ def distribution_sheet(wb, model, language):
                 else ("négatif" if fr else "negative"),
                 where,
                 r["Le"],
-                r["Le_rule"],
+                le_rule(r["Le_rule"], fr),
                 r["DT"],
                 r["lambda"],
                 r["gamma_c"],
@@ -275,6 +280,10 @@ def distribution_sheet(wb, model, language):
         ("FT min ÉLF" if fr else "FT min FLS", d["minimum"]["FLS"]),
         ("h gauche (m)" if fr else "h left (m)", inputs["h_left"]),
         ("h droite (m)" if fr else "h right (m)", inputs["h_right"]),
+        (  # v1.04
+            "Le aux extrémités fixes" if fr else "Le at fixed ends",
+            "C5.7" if inputs.get("le_method") == "frame" else "5.1 d)",
+        ),
     ]
     for s in d["spans"]:
         items.append((f"{'Travée' if fr else 'Span'} {s['span']} · L (m)", s["L"]))
@@ -282,14 +291,14 @@ def distribution_sheet(wb, model, language):
     for z in d["positive"]:
         items.append(
             (
-                f"Le M+ {'travée' if fr else 'span'} {z['span']} (m) · {z['rule']}",
+                f"Le M+ {'travée' if fr else 'span'} {z['span']} (m) · {le_rule(z['rule'], fr)}",
                 z["Le"],
             )
         )
     for z in d["negative"]:
         items.append(
             (
-                f"Le M− {'appui' if fr else 'support'} {z['support']} (m) · {z['rule']}",
+                f"Le M− {'appui' if fr else 'support'} {z['support']} (m) · {le_rule(z['rule'], fr)}",
                 z["Le"],
             )
         )
