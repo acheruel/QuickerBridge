@@ -6,7 +6,6 @@
 .axle-head,.axle-view-head{display:flex;align-items:center;gap:10px;margin-bottom:4px}
 .axle-head b,.axle-view-head b{display:block;font-size:.9rem;color:#17374b}
 .axle-head small,.axle-view-head small{display:block;font-size:.72rem;color:var(--muted)}
-.axle-badge{flex:none;display:inline-flex;align-items:center;justify-content:center;padding:4px 7px;border-radius:6px;background:#102d41;color:#ffd49a;font-size:.7rem;font-weight:700;letter-spacing:.04em}
 .axle-card .toggle-row{margin:8px 0}
 .axle-derived{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.75rem;color:var(--muted);margin:6px 0 10px}
 .axle-derived b{color:#17374b;font-weight:600}
@@ -66,7 +65,6 @@
 .input-group[open]>summary::before{transform:rotate(45deg)}
 .input-group>summary:hover{background:#e8f0f4}
 .group-title{display:flex;align-items:center;gap:7px;font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#17374b}
-.group-title .axle-badge{font-size:.6875rem;padding:2px 5px;letter-spacing:.04em}
 .group-meta{margin-left:auto;font-size:.72rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:55%}
 .input-group[open]>summary{border-bottom:1px solid var(--line)}
 .group-body{padding:10px 12px 4px}
@@ -159,20 +157,6 @@
 .st-table td[data-total]{font-weight:700}
 .st-tension{color:#a33329}
 .st-compression{color:#2f5f9e}
-/* v0.9.5: staggered arrival of the workspace panels after the intro */
-@keyframes qbArrive{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-.qb-reveal .topbar,.qb-reveal .inputs,.qb-reveal .result-toolbar,.qb-reveal .structure-panel,.qb-reveal .metrics,.qb-reveal .chart-toolbar,.qb-reveal #diagrams-view,.qb-reveal .result-footer,.qb-reveal .warning{animation:qbArrive .75s cubic-bezier(.2,.75,.25,1) both}
-.qb-reveal .topbar{animation-delay:.05s}
-.qb-reveal .inputs{animation-delay:.18s}
-.qb-reveal .result-toolbar{animation-delay:.3s}
-.qb-reveal .structure-panel{animation-delay:.42s}
-.qb-reveal .metrics{animation-delay:.56s}
-.qb-reveal .chart-toolbar{animation-delay:.68s}
-.qb-reveal #diagrams-view{animation-delay:.8s}
-.qb-reveal .result-footer,.qb-reveal .warning{animation-delay:1.05s}
-@media (prefers-reduced-motion:reduce){
-  .qb-reveal *{animation:none!important}
-}
 /* v0.9.5: region selector, cracked slab (negative region) */
 .sp-region{margin:0 0 6px}
 .sp-region .segmented{display:flex}

@@ -65,7 +65,7 @@ function renderSectionDialog(){
    left+=`<h3>${t('spBars')}</h3>${barRow('top','spTop')}${barRow('bottom','spBottom')}`;
   }
  }
- dlg.innerHTML=`<div class="sp-head"><span class="axle-badge">S6</span><div><b>${t('spTitle')} · ${esc(s.name)}${steel?` · ${t(neg?'spNegR':'spPos')}`:''}</b><small>${t('spAxisNote')}</small></div><button class="icon-button sp-close" data-sp-close title="${t('spClose')}">×</button></div><div class="sp-body"><div class="sp-inputs">${left}</div><div class="sp-figure" id="sp-figure"></div><div class="sp-results" id="sp-results"></div></div><details class="sp-notes"><summary>${t('spMethod')}</summary><p>${t('spMethodBody')}</p></details><div class="sp-foot"><span>${t('spOkHelp')}</span><button type="button" class="primary sp-ok" data-sp-close>OK</button></div>`;
+ dlg.innerHTML=`<div class="sp-head"><div><b>${t('spTitle')} · ${esc(s.name)}${steel?` · ${t(neg?'spNegR':'spPos')}`:''}</b><small>${t('spAxisNote')}</small></div><button class="icon-button sp-close" data-sp-close title="${t('spClose')}">×</button></div><div class="sp-body"><div class="sp-inputs">${left}</div><div class="sp-figure" id="sp-figure"></div><div class="sp-results" id="sp-results"></div></div><details class="sp-notes"><summary>${t('spMethod')}</summary><p>${t('spMethodBody')}</p></details><div class="sp-foot"><span>${t('spOkHelp')}</span><button type="button" class="primary sp-ok" data-sp-close>OK</button></div>`;
  spRenderResults();
 }
 function spRequest(){
@@ -227,7 +227,7 @@ const stSectionIndex=d=>d&&d.section?model.sections.findIndex(s=>s.name===d.sect
 function renderStress(){
  const dlg=$('#stress-dialog');if(!dlg||stIndex===null||!result)return;
  if(!dlg.querySelector('#st-content')){
-  dlg.innerHTML=`<div class="sp-head"><span class="axle-badge">σ</span><div><b id="st-title"></b><small>${t('stSign')}</small></div><button class="icon-button sp-close" data-st-close title="${t('spClose')}">×</button></div>
+  dlg.innerHTML=`<div class="sp-head"><div><b id="st-title"></b><small>${t('stSign')}</small></div><button class="icon-button sp-close" data-st-close title="${t('spClose')}">×</button></div>
 <div class="st-controls"><div class="field st-station"><span>${t('stStation')}</span><div class="st-station-row"><button class="icon-button" data-st-step="-1" title="${t('stPrev')}" aria-label="${t('stPrev')}">◀</button><input id="st-x" type="number" step="any" min="0" max="${result.x.at(-1)}"><button class="icon-button" data-st-step="1" title="${t('stNext')}" aria-label="${t('stNext')}">▶</button><input id="st-slider" type="range" min="0" max="${result.x.length-1}" step="1" aria-label="${t('stStation')}"></div></div><label class="field st-y"><span id="st-y-label">${t('stY1n')}</span><input id="st-y" type="number" min="0.001" max="15000" step="any" disabled></label><p class="help st-stage-note">${t('stStageNote')}</p></div><div class="st-beam-wrap"><svg id="st-beam" viewBox="0 0 640 78" role="slider" tabindex="0" aria-label="${t('stStation')}"></svg></div><div id="st-content"></div>`;
  }
  stBeamDraw();

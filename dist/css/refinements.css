@@ -51,7 +51,6 @@ input:disabled{background:#f2f5f7;color:#7d929e;cursor:not-allowed}
 .menu-head{padding:6px 10px 4px;font-size:.66rem;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);font-weight:700}
 .menu-foot{padding:6px 10px 3px;font-size:.68rem;color:var(--muted);border-top:1px solid var(--line);margin-top:4px}
 .menu-examples{min-width:340px}
-.ex-dot{width:9px;height:9px;flex:none;border-radius:50%;background:var(--teal);box-shadow:0 0 0 3px #d9f5eb}
 .menu-pop a.excel-file{color:var(--teal);font-weight:650}
 /* Model name in the beam frame */
 .structure-right{display:flex;align-items:baseline;gap:12px;min-width:0}

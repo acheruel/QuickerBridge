@@ -75,7 +75,7 @@ async function downloadExcel() {
 }
 function renderExamplesMenu(){
  const box=$('#examples-list');if(!box)return;const list=window.QB_EXAMPLES||[];
- box.innerHTML=list.map(ex=>`<button type="button" role="menuitem" data-example="${esc(ex.id)}"><span class="ex-dot" aria-hidden="true"></span><span class="mi-text"><b>${esc(ex.name[lang]||ex.name.fr)}</b></span></button>`).join('')+`<div class="menu-foot">${t('examplesNote')}</div>`;
+ box.innerHTML=list.map(ex=>`<button type="button" role="menuitem" data-example="${esc(ex.id)}"><span class="mi-text"><b>${esc(ex.name[lang]||ex.name.fr)}</b></span></button>`).join('')+`<div class="menu-foot">${t('examplesNote')}</div>`;
 }
 async function loadExample(id){
  const ex=(window.QB_EXAMPLES||[]).find(e=>e.id===id);if(!ex)return;

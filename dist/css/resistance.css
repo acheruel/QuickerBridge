@@ -2,7 +2,7 @@
 /* Résistance tab and calculation sheet (v0.9.98). */
 /* v0.9.98 — Résistance tab, resistance on the diagrams, calculation sheet. */
 .res-hero{margin:0 0 12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#fff}
-.res-hero.on{border-color:#9fd3c4;background:linear-gradient(180deg,#f2fbf8,#fff 70%)}
+.res-hero.on{border-color:#9fd3c4}
 .res-switch{position:relative;display:flex;align-items:flex-start;gap:11px;cursor:pointer}
 .res-switch input{position:absolute;opacity:0;width:1px;height:1px}
 .res-switch-track{flex:none;position:relative;width:38px;height:22px;margin-top:1px;border-radius:11px;background:#c6d4dc;transition:background .15s}
