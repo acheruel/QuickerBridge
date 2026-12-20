@@ -949,9 +949,9 @@ def excel_bytes(result, language="en", model=None, info=None):
             meta.append(
                 [
                     "MTQ automatic fraction / Fraction MTQ automatique",
-                    "CL-750-QC lane case, MTQ A2023-05: axles at 63 % for M+ outside the M− zones of the "
-                    "supports, V, single span and reactions without deck continuity; 80 % for M−, M+ in the "
-                    "M− zones, reactions at continuous piers and deflections.",
+                    "CL-750-QC lane case, MTQ A2023-05: axles at 63 % for M+ at every station, V, single span "
+                    "and reactions without deck continuity; 80 % for M−, reactions at continuous piers and "
+                    "deflections.",
                 ]
             )
         if vehicle in ("HL93Truck", "HL93Tandem") and model.live.two_trucks:

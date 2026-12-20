@@ -1,5 +1,33 @@
 # QuickerBridge — version history
 
+## What's new in 1.05
+
+- **Axle factor per span.** The manual axle factor moves to the "Axle factor" group of the
+  Loads panel, next to the S6-25 FT. "Per span" gives one factor per span (T1, T2, …),
+  applied station by station to the axle effects (M, V, δ); a reaction between two spans
+  takes the larger factor. The lane load is not amplified, as before. FT, when applied,
+  still replaces the manual factors.
+- **Controlled speed (S6-25 14.9.3).** Off by default. The dynamic load allowance is
+  multiplied by 0.30 (≤ 10 km/h), 0.50 (≤ 25 km/h), 0.75 (≤ 40 km/h) or 1.00: for a 5-axle
+  CL-W truck, 1 + 0.25 becomes 1 + 0.075.
+- **Section classes (S6-25 Table 10.3):** class 3 flange limit 250/√Fy (was 200/√Fy). The
+  effective outstand of a class 4 flange (10.10.3.4 b) uses the same 250 t/√Fy, at most 30 t.
+  The section properties window uses the same limits.
+- **ω2 computed on request (10.10.2.3).** "Compute ω2" uses
+  4 Mmax / √(Mmax² + 4 Ma² + 7 Mb² + 4 Mc²) ≤ 2.5 on the unbraced segment that holds the
+  station (segments of the unbraced length L from the start of each span, the last one
+  ending at the support), from the factored moment envelope. Off: ω2 = 1 as before.
+- **Simple spans only: no M−.** When every span is simply supported, Mr−, the M− class and
+  every M− line disappear from the Resistance tab, the sections and the calculation note.
+- **Excel export:** new sheets "M calculation", "V calculation", "Deflection calculation"
+  and "R calculation": raw D, raw L (DLA included), of which the distributed load, αD, αL,
+  axle factor k, FT, Md, Ml, Md + Ml, governing case. The natural-frequency sheets are gone
+  (the Modes view stays in the app).
+- **Plainer interface text:** no version or implementation notes, shorter help, out-of-date
+  method text corrected, decorative badges and glows removed.
+- Project schema 19 (`live.axle_per_span`, `live.axle_factors`, `live.speed_control`,
+  `live.speed`, `resistance.omega2_auto`). Older projects open with identical results.
+
 ## What's new in 1.04
 
 - **Rigid frames and integral bridges, single or continuous span (S6-25 Figure C5.7).**

@@ -8,7 +8,7 @@ lines, vibration modes and the CSA S6-25 truck load fraction FT, for girders of 
 
 ![QuickerBridge, envelopes of a two-span steel girder under CL-750-QC](docs/screenshots/envelopes.png)
 
-*Version 1.03 · 2026-11-18 · Anthony Chéruel · [Version history](CHANGELOG.md)*
+*Version 1.05 · 2026-12-19 · Anthony Chéruel · [Version history](CHANGELOG.md)*
 
 ## Scope
 
