@@ -481,6 +481,10 @@ class Resistance(InputModel):
     # live load only, or both (as analysed). ``enabled`` (Mr/Vr drawn on the
     # main diagrams in v0.9.98) is kept for old files and no longer used.
     effects: Literal["both", "dead", "live"] = "both"
+    # v1.05: ω2 of 10.10.2.3 computed at each station from the factored
+    # moments of its unbraced segment (segments of length L from the start of
+    # each span); off: ω2 = 1 as before.
+    omega2_auto: bool = False
 
     @model_validator(mode="before")
     @classmethod

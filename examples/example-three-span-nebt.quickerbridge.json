@@ -135,7 +135,8 @@
       "stiffened": true,
       "stiffener_spacing": 3000.0,
       "unbraced_length": 6000.0,
-      "effects": "both"
+      "effects": "both",
+      "omega2_auto": false
     },
     "joint": {
       "enabled": false,
