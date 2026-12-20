@@ -299,3 +299,9 @@ dialog.qb-float.dragging{opacity:.94;box-shadow:0 24px 60px #0b1e2b55}
 .axle-le-reset{border:0;background:none;padding:0;color:#2c5266;text-decoration:underline;cursor:pointer;font:inherit;font-size:.8rem}
 .axle-le-grid input::placeholder{color:#a3b3bc;font-style:italic}
 .axle-le-grid input:not(:placeholder-shown){background:#fff6e0;border-color:#c9a24f}
+/* v1.05: manual axle factor (single or per span) in the axle-factor group. */
+.axle-manual{margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.axle-span-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px 8px;margin:2px 0 6px}
+.axle-span-field{display:flex;flex-direction:column;gap:3px}
+.axle-span-field>span{color:var(--muted);font-size:.75rem}
+.axle-span-field input{width:100%;min-width:0}

@@ -332,3 +332,8 @@ Object.assign(words.en,{leMethod:'Fixed ends (Le)',leIntegral:'Integral (5.1 d)'
  leManualHelp:'An empty cell takes the Le of the figure. A value replaces Le for that span (M+) or support (M−); the 3 m and 60 m limits (cl. 5.6.4.6) still apply and the zone extents do not change.'});
 // v1.04: a project opened while the FT window is open redraws its inputs.
 {const ap=applyProject;applyProject=function(){const r=ap.apply(this,arguments);axleLeKeys='';if(axleDialogOpen())renderAxleView();return r;};}
+// v1.05: the group also holds the manual axle factor (single or per span).
+{const gm=axleGroupMeta;axleGroupMeta=function(){if(axleApplied()||model?.live?.source==='pedestrian')return gm.apply(this,arguments);const l=model.live;if(l.axle_per_span)return `${t('axlePerSpan')} ×${qbAxleFactors().map(f=>fmt(f,2)).join(' / ')}`;return (l.axle_factor??1)!==1?`×${fmt(l.axle_factor,2)}`:gm.apply(this,arguments);};}
+document.addEventListener('input',e=>{const path=e.target.dataset?.path;if(!model||!path||!path.startsWith('live.axle_factor'))return;setTimeout(()=>{const m=document.querySelector('details[data-group="loads-ft"] .group-meta');if(m)m.innerHTML=axleGroupMeta();});});
+Object.assign(words.fr,{axleGroup:'Facteur d’essieu'});
+Object.assign(words.en,{axleGroup:'Axle factor'});

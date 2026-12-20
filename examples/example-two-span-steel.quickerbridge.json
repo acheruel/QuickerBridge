@@ -1,6 +1,6 @@
 {
   "format": "QuickerBridgeProject",
-  "schema_version": 18,
+  "schema_version": 19,
   "app_version": "1.04",
   "name": "2 travées acier 34,8 m · CL-750-QC",
   "saved_at": "2026-11-29T00:00:00Z",
@@ -183,7 +183,11 @@
       "road_class": "A",
       "factor": 1.0,
       "axle_factor": 1.0,
+      "axle_per_span": false,
+      "axle_factors": [],
       "dynamic": true,
+      "speed_control": false,
+      "speed": "le10",
       "two_trucks": false,
       "direction": "both"
     },

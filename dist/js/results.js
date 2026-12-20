@@ -25,8 +25,8 @@ async function calculate(token) {
 function caseText(c) {
  if(!c)return '';
  const name=c.case==='hl93_two_trucks'?t('twoTruckCase'):c.case==='lane'?t('lane'):c.case==='unloaded'?t('unloaded'):t('truck');
- const canadianLane=c.case==='lane'&&canadianLaneVehicle(),codeFactor=canadianLane?`${t('fraction')} ×${fmt(c.fraction??(model.live.vehicle==='CL625'||qbEvalOn()?.8:model.live.lane_fraction),2)}`:['Cooper','Maintenance'].includes(model.live.vehicle)?t('noDynamic'):`${t('dynamicFactor')} ×${fmt(c.factor,2)}`;
- return `${name} · ${t('axles')} ${c.axles.length?c.axles.join('–'):'—'} · ${codeFactor} · ${t('loadFactor')} ×${fmt(model.live.factor??1,2)} · ${t('axleFactor')} ×${fmt(model.live.axle_factor??1,2)}${c.rear_spacing!==undefined?` · s₃ = ${fmt(c.rear_spacing,2)} m`:''}${c.second_position!==undefined?` · x₂ = ${fmt(c.second_position)} m · ≥ ${fmt(c.gap,2)} m`:''} · x₁ = ${fmt(c.position,1)} m · ${c.direction==='forward'?t('forward'):t('backward')}`;
+ const canadianLane=c.case==='lane'&&canadianLaneVehicle(),codeFactor=canadianLane?`${t('fraction')} ×${fmt(c.fraction??(model.live.vehicle==='CL625'||qbEvalOn()?.8:model.live.lane_fraction),2)}`:['Cooper','Maintenance'].includes(model.live.vehicle)?t('noDynamic'):`${t('dynamicFactor')} ×${fmt(c.factor,qbSpeedOn()?3:2)}`;
+ return `${name} · ${t('axles')} ${c.axles.length?c.axles.join('–'):'—'} · ${codeFactor} · ${t('loadFactor')} ×${fmt(model.live.factor??1,2)} · ${qbAxleCaseText()}${c.rear_spacing!==undefined?` · s₃ = ${fmt(c.rear_spacing,2)} m`:''}${c.second_position!==undefined?` · x₂ = ${fmt(c.second_position)} m · ≥ ${fmt(c.gap,2)} m`:''} · x₁ = ${fmt(c.position,1)} m · ${c.direction==='forward'?t('forward'):t('backward')}`;
 }
 function showView(name) {
  document.body.classList.toggle('comparison-mode',name==='comparison');
