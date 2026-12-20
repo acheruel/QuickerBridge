@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>QuickerBridge · Continuous beam analysis</title>
-  <meta name="description" content="Local continuous bridge beam analysis powered by PyCBA.">
-  <meta property="og:title" content="QuickerBridge · Continuous bridge beam analysis"><meta property="og:description" content="Envelopes, influence lines and integral abutments for continuous bridge girders, computed in your browser with PyCBA."><meta name="theme-color" content="#102d41">
+  <meta name="description" content="Continuous bridge girder analysis: moving-load envelopes, influence lines, CSA S6-25.">
+  <meta property="og:title" content="QuickerBridge · Continuous bridge beam analysis"><meta property="og:description" content="Moving-load envelopes, influence lines and CSA S6-25 checks for continuous bridge girders."><meta name="theme-color" content="#102d41">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23102d41'/%3E%3Ctext x='12' y='47' font-size='48' fill='%2356e0bb' font-family='sans-serif'%3EQ%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="./css/base.css">
   <link rel="stylesheet" href="./css/components.css">
@@ -87,8 +87,8 @@
   "use strict";
   var root=document.getElementById('qb-splash');if(!root)return;
   var lang='fr';try{var saved=localStorage.getItem('qb-language-v095');if(saved==='en'||saved==='fr'){lang=saved;}else{var ls=(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||'']);for(var i=0;i<ls.length;i++){var l=String(ls[i]).toLowerCase().slice(0,2);if(l==='fr'||l==='en'){lang=l;break;}}}}catch(e){}
-  var T={fr:{tag:'Analyse de ponts à poutres · PyCBA',stages:{'Python / WebAssembly':'Démarrage de Python · WebAssembly','NumPy · PyCBA':'Chargement NumPy · PyCBA','Excel':'Module Excel','QuickerBridge':'Moteur QuickerBridge',engine:'Calcul des lignes d’influence',done:'Prêt'},start:'Préparation du modèle',retry:'Téléchargement échoué · nouvel essai',attempt:'essai',failed:'Échec du chargement du moteur',close:'Fermer'},
-         en:{tag:'Bridge girder analysis · PyCBA',stages:{'Python / WebAssembly':'Starting Python · WebAssembly','NumPy · PyCBA':'Loading NumPy · PyCBA','Excel':'Excel module','QuickerBridge':'QuickerBridge engine',engine:'Computing influence lines',done:'Ready'},start:'Preparing the model',retry:'Download failed · retrying',attempt:'attempt',failed:'Engine download failed',close:'Close'}}[lang];
+  var T={fr:{tag:'Analyse de ponts à poutres',stages:{'Python / WebAssembly':'Chargement du moteur de calcul','NumPy · PyCBA':'Chargement des bibliothèques de calcul','Excel':'Chargement du module Excel','QuickerBridge':'Préparation du moteur de calcul',engine:'Calcul des lignes d’influence',done:'Prêt'},start:'Préparation du modèle',retry:'Téléchargement échoué · nouvel essai',attempt:'essai',failed:'Échec du chargement du moteur',close:'Fermer'},
+         en:{tag:'Bridge girder analysis',stages:{'Python / WebAssembly':'Loading the calculation engine','NumPy · PyCBA':'Loading the calculation libraries','Excel':'Loading the Excel module','QuickerBridge':'Preparing the calculation engine',engine:'Computing influence lines',done:'Ready'},start:'Preparing the model',retry:'Download failed · retrying',attempt:'attempt',failed:'Engine download failed',close:'Close'}}[lang];
   var $=function(id){return document.getElementById(id);};
   var meta=window.QB_META||{};
   $('sp-tagline').textContent=T.tag;$('sp-stage').textContent=T.start;
@@ -204,7 +204,7 @@
 
   <header class="topbar">
     <div class="brand"><span class="brand-mark">Q<span>↗</span></span><div>Quicker<span>Bridge</span></div></div>
-    <p class="warning top-warning" role="note"><span class="warning-symbol" aria-hidden="true">!</span><span data-i18n="warning">Indicative preliminary values only — not a substitute for detailed design.</span></p>
+    <p class="warning top-warning" role="note"><span class="warning-symbol" aria-hidden="true">!</span><span data-i18n="warning">Indicative preliminary values only; not a substitute for detailed design.</span></p>
     <div class="header-right"><div class="release-info"><b id="release-version"></b><small id="release-date"></small></div><button id="method-open" class="method-open" type="button" data-i18n="methodOpen">Method and assumptions</button><div class="language" role="group" aria-label="Language / Langue"><button id="en">EN</button><button id="fr" class="selected">FR</button></div><a class="github-link" href="https://github.com/acheruel/QuickerBridge" target="_blank" rel="noopener noreferrer" title="GitHub · acheruel/QuickerBridge" aria-label="GitHub · acheruel/QuickerBridge"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a></div>
   </header>
   <main class="workspace">
@@ -248,6 +248,6 @@
 
 
 <dialog id="replace-dialog"><form method="dialog"><h2 data-i18n="unsavedTitle">Unsaved changes</h2><p data-i18n="unsavedBody">Save the current project before opening the selected file?</p><div class="dialog-actions"><button value="cancel" data-i18n="cancel">Cancel</button><button value="discard" data-i18n="discard">Discard</button><button value="save" class="primary" data-i18n="saveThenOpen">Save then open</button></div></form></dialog>
-<dialog id="method-dialog" class="section-dialog method-dialog"><div class="sp-head"><span class="axle-badge">i</span><div><b data-i18n="methodOpen">Method and assumptions</b><small data-i18n="methodSub">How QuickerBridge calculates</small></div><button class="icon-button sp-close" data-method-close title="Fermer" aria-label="Fermer">×</button></div><div id="method-view" class="method-dialog-body"></div></dialog>
+<dialog id="method-dialog" class="section-dialog method-dialog"><div class="sp-head"><span class="axle-badge">i</span><div><b data-i18n="methodOpen">Method and assumptions</b></div><button class="icon-button sp-close" data-method-close title="Fermer" aria-label="Fermer">×</button></div><div id="method-view" class="method-dialog-body"></div></dialog>
 </body>
 </html>

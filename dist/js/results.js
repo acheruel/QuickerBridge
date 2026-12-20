@@ -16,7 +16,7 @@ async function calculate(token) {
   if(token!==revision)return;
   window.QBSplash?.done();result=data;jobId=key;snap=null;influenceData=null;traverseData=null;display='envelope';$('#error').classList.add('hidden');
   if(typeof stIndex!=='undefined'&&stIndex!==null&&typeof stRequest==='function'){stIndex=Math.min(stIndex,result.x.length-1);stRequest();}
-  $('#status').textContent=`${t('ready')} · ${fmt(result.meta.elapsed,2)} s`;
+  $('#status').textContent=t('ready');
   $('#status').classList.remove('busy');$('#charts').classList.remove('stale');$('#excel').disabled=false;
   renderResults();renderBeam();refreshAutoM();
  }catch(e){if(token===revision){window.QBSplash?.done();console.error(e);const known=['thermal.needs_slab','model.nebt_nonprismatic','composite.bars','model.split_end','joint.position','joint.unstable'].find(k=>String(e).includes(k));invalidate(known?t(known):t('invalid'))}}

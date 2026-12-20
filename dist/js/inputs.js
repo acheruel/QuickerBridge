@@ -62,7 +62,7 @@ function renderInputs() {
   cards+=`<button class="add-button" id="add-section">${t('addSection')}</button>`;
   html+=inputGroup('sec-model',t('sectionMode'),cards,true,`${model.sections.length} · ${model.nonprismatic?t('variableShort'):t('prismaticShort')}`);
   let spans=model.spans.map((s,i)=>model.nonprismatic?spanZonesCard(s,i):`<section class="section-card"><b>${t('span')} ${i+1} · ${fmt(s.length)} m</b>${select('section',`spans.${i}.section`,s.section,sectionOptions())}</section>`).join('');
-  if(model.nonprismatic)spans+=`<p class="help">${t('zoneHelp')}</p><p class="note">${t('platesHelp')}</p>`;
+  if(model.nonprismatic)spans+=`<p class="help">${t('zoneHelp')}</p>`;
   html+=inputGroup('sec-spans',t('spanSection'),spans,true);
  } else if(model.load_mode==='thermal') {
   html+=imposedInputs();
@@ -116,7 +116,7 @@ function translate() {
  $('#en').classList.toggle('selected',lang==='en');$('#fr').classList.toggle('selected',lang==='fr');
  $('#en').setAttribute('aria-pressed',lang==='en');$('#fr').setAttribute('aria-pressed',lang==='fr');
  renderInputs();renderResults();renderBeam();updateProjectState();
- if(result && !$('#excel').disabled) $('#status').textContent=`${t('ready')} · ${fmt(result.meta.elapsed,2)} s`;
+ if(result && !$('#excel').disabled) $('#status').textContent=t('ready');
  else if($('#status').classList.contains('busy')) $('#status').textContent=t('solving');
 }
 function setValue(path,value) {

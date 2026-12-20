@@ -12,8 +12,8 @@ from .version import APP_VERSION, AUTHOR, RELEASE_DATE
 
 
 WARNING = {
-    "en": "Indicative preliminary values only — not a substitute for detailed design.",
-    "fr": "Valeurs préliminaires indicatives seulement — ne remplacent pas une conception détaillée.",
+    "en": "Indicative preliminary values only; not a substitute for detailed design.",
+    "fr": "Valeurs préliminaires indicatives seulement; elles ne remplacent pas une conception détaillée.",
 }
 HEADERS = {
     "en": [
