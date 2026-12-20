@@ -232,8 +232,6 @@ def test_thermal_workbook_is_one_case_with_input_metadata():
     assert workbook.sheetnames == [
         "Stations",
         "Réactions",
-        "Modes",
-        "Formes modales",
         "Modèle",
     ]
     assert workbook["Stations"]["F1"].value == "V (kN)"

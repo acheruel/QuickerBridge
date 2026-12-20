@@ -92,7 +92,8 @@ def test_two_truck_scope_reconstruction_and_factors():
     assert r["max"]["R"][1] == pytest.approx(expected[1], rel=5e-4)
 
 
-def test_modal_workbook_values_and_no_mass():
+def test_workbook_has_no_modal_sheets():
+    # v1.05: the natural frequencies stay in the Modes view, not in Excel.
     m = Model.model_validate(
         {
             "spans": [{"length": 20}],
@@ -103,20 +104,14 @@ def test_modal_workbook_values_and_no_mass():
     )
     r = analyse(m)
     wb = load_workbook(BytesIO(excel_bytes(r, "en")))
-    assert wb["Modes"].max_row == 4
-    assert wb["Mode shapes"].max_column == 4
-    assert len(wb["Mode shapes"]._charts) == 1
-    assert wb["Modes"]["E2"].number_format == "0.0%"
-    assert wb["Modes"]["F4"].value == pytest.approx(
-        sum(wb["Modes"].cell(i, 5).value for i in range(2, 5))
-    )
+    assert "Modes" not in wb.sheetnames and "Mode shapes" not in wb.sheetnames
     # Permanent loads alone: no min/max range columns (v0.9.7).
     assert "ΔV (kN)" not in [c.value for c in wb["Stations"][1]]
-    assert wb["Modes"].tables and wb["Stations"].tables
+    assert wb["Stations"].tables
     m.dead = []
     m.modal.mass_source = "dead"
     empty = load_workbook(BytesIO(excel_bytes(analyse(m), "fr")))
-    assert "indisponibles" in empty["Modes"]["A2"].value
+    assert "Modes" not in empty.sheetnames
     assert "Formes modales" not in empty.sheetnames
 
 
@@ -144,6 +139,6 @@ def test_comparison_keeps_current_job_and_export_uses_current_modal_settings():
         },
     )
     wb = load_workbook(BytesIO(base64.b64decode(encoded)))
-    assert wb["Modes"].max_row == 4
+    assert "Modes" not in wb.sheetnames
     metadata = dict(wb["Modèle"].iter_rows(values_only=True))
     assert json.loads(metadata["Model JSON"])["modal"]["mass"] == 35
