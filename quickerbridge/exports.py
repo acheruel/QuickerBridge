@@ -429,7 +429,14 @@ def excel_bytes(result, language="en", model=None, info=None):
                             ),
                             case["factor"],
                             result["model"]["live"].get("factor", 1),
-                            result["model"]["live"].get("axle_factor", 1),
+                            (
+                                # v1.05: per-span axle factor, by station.
+                                result["model"]["live"]["axle_factors"][
+                                    result["span_ids"][i]
+                                ]
+                                if result["model"]["live"].get("axle_per_span")
+                                else result["model"]["live"].get("axle_factor", 1)
+                            ),
                             case["position"],
                             case["direction"],
                             case.get("reduction", 1.0),
@@ -572,12 +579,28 @@ def excel_bytes(result, language="en", model=None, info=None):
             if vehicle in ("Cooper", "Maintenance")
             else "User selection / Choix utilisateur"
         )
+        live = result["model"]["live"]
+        if (
+            live.get("speed_control")
+            and live.get("dynamic")
+            and vehicle not in ("Cooper", "Maintenance")
+        ):
+            # v1.05: S6-25 14.9.3 controlled speed.
+            speed = {"le10": 0.30, "le25": 0.50, "le40": 0.75, "gt40": 1.00}
+            dynamic_reference += f" · S6-25 14.9.3 × {speed[live['speed']]:.2f}"
         meta.append(["Dynamic allowance / CMD", dynamic_reference])
         meta.append(
             [
                 "Live factors / Facteurs de surcharge",
                 f"load/charge = {result['model']['live'].get('factor', 1)}; "
-                f"axle/essieu = {result['model']['live'].get('axle_factor', 1)}",
+                "axle/essieu = "
+                + (
+                    ", ".join(
+                        f"T{k + 1} {f:g}" for k, f in enumerate(live["axle_factors"])
+                    )
+                    if live.get("axle_per_span")
+                    else f"{live.get('axle_factor', 1)}"
+                ),
             ]
         )
         meta.append(

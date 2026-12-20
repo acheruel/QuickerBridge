@@ -36,6 +36,7 @@ from .loads import (
     dynamic_factor,
     lane_axle_factor,
     lane_parameters,
+    speed_multiplier,
     vehicle_data,
     vehicle_variants,
 )
@@ -938,6 +939,7 @@ def vehicle_model(model):
     vm.live.vehicle = "Maintenance"
     vm.live.case = "truck"
     vm.live.axle_factor = 1.0
+    vm.live.axle_per_span = False
     return vm
 
 
@@ -987,10 +989,55 @@ def dead_scale(model, basis):
 
 def displayed_axle_factor(model):
     """Factor carried by the axle loads themselves (1 when FT zones apply,
-    and with pedestrians: the maintenance vehicle takes no axle factor)."""
+    and with pedestrians: the maintenance vehicle takes no axle factor;
+    v1.05: 1 with one factor per span, applied per station instead)."""
     if ft_applied(model) or model.live.source == "pedestrian":
         return 1.0
+    if model.live.axle_per_span:
+        return 1.0
     return model.live.axle_factor
+
+
+def per_span_axle(model) -> bool:
+    """v1.05: one manual axle factor per span applies (the FT replaces it)."""
+    return (
+        model.live.axle_per_span
+        and model.live.source != "pedestrian"
+        and not ft_applied(model)
+    )
+
+
+def span_axle_factors(model):
+    """Manual axle factor of each span (the single value when not per span)."""
+    live, n = model.live, len(model.spans)
+    if not live.axle_per_span:
+        return [live.axle_factor] * n
+    values = list(live.axle_factors[:n])
+    return values + [live.axle_factor] * (n - len(values))
+
+
+def station_axle_factors(model, basis, xs, sides):
+    """Axle factor of the span holding each station (side picks the span at
+    a support)."""
+    f = np.asarray(span_axle_factors(model), float)
+    q = np.asarray(xs, float) + np.where(np.asarray(sides) == "left", -1e-9, 1e-9)
+    span = np.searchsorted(basis.support_x, q, side="right") - 1
+    return f[np.clip(span, 0, len(f) - 1)]
+
+
+def axle_scale(model, basis):
+    """v1.05: per-span axle factor per response column (V, M, D, R, Mr), or
+    None. Like the FT zones, V, M and δ take the factor of the span holding
+    the station. A reaction (and Mr) between two spans with different factors
+    takes the larger of the two adjacent factors (conservative)."""
+    if not per_span_axle(model):
+        return None
+    f = np.asarray(span_axle_factors(model), float)
+    fx = f[np.asarray(basis.span_ids)]
+    k = np.arange(basis.ns)
+    n = len(f)
+    fr = np.maximum(f[np.clip(k - 1, 0, n - 1)], f[np.clip(k, 0, n - 1)])
+    return np.r_[fx, fx, fx, fr, fr]
 
 
 def structure_key(model):
@@ -1100,6 +1147,7 @@ def position_record(model: Model, position: float, direction: str):
         model.live.dynamic,
         model.live.vehicle in CANADIAN_VEHICLES,
         model.live.vehicle,
+        speed_multiplier(model.live),
     )
     if is_lane and model.live.vehicle in CANADIAN_VEHICLES:
         factor = 1.0
@@ -1206,6 +1254,9 @@ def _envelope_block(ctx, effects, p, cols, direction, variant):
     model, live = ctx["model"], ctx["model"].live
     groups, selector, scale = ctx["groups"], ctx["selector"], ctx["scale"]
     take = (lambda a: a) if cols is None else (lambda a: a[np.maximum(cols, 0)])
+    if isinstance(scale, np.ndarray):
+        # v1.05: per-span axle factor, one value per response column.
+        scale = take(scale)
     candidates = []  # (name, low values, high values, record(sense, row, slot))
     if ctx["include_truck"] and selector is not None:
         base, special = selector["base"], selector["special"]
@@ -1335,6 +1386,9 @@ def analyse(model: Model):
     include_truck = vehicle_live.case != "lane" or lane_style == "none"
     lane_lo = lane_hi = np.zeros(count)
     scale = displayed_axle_factor(model)
+    span_scale = axle_scale(model, basis)
+    if span_scale is not None:
+        scale = span_scale
     # MTQ automatic fraction: per response column and envelope sense.
     mtq = mtq_lane_fractions(model, basis) if mtq_active(model) else None
     selector = truck_selector(groups, len(weights))
@@ -1593,7 +1647,14 @@ def two_truck_envelope(basis, model, low, high, info_low, info_high, step):
         return 0
     lane_lo = lane_hi = basis.full_lane(9.3)
     scale = displayed_axle_factor(model)
-    factor = 1.33 if model.live.dynamic else 1.0
+    span_scale = axle_scale(model, basis)
+    factor = dynamic_factor(
+        [1, 2, 3],
+        model.live.dynamic,
+        False,
+        "HL93Truck",
+        speed_multiplier(model.live),
+    )
     directions = ["forward", "reverse"]
     positions = 0
     for direction in directions:
@@ -1655,7 +1716,13 @@ def two_truck_envelope(basis, model, low, high, info_low, info_high, step):
                 value = (
                     0.9
                     * model.live.factor
-                    * (sense * best_score * factor * scale + lane[index])
+                    * (
+                        sense
+                        * best_score
+                        * factor
+                        * (scale if span_scale is None else span_scale[index])
+                        + lane[index]
+                    )
                 )
                 if sense * value <= sense * target[index] + 1e-10:
                     continue
@@ -1817,12 +1884,19 @@ def traverse(model, direction="forward", frames=60):
         lane = [{"start": 0.0, "end": basis.length, "w": lane_w * model.live.factor}]
     out = []
     ls, ds = live_scale(model, basis), dead_scale(model, basis)
+    span_scale = axle_scale(model, basis)
     for position in np.linspace(begin, end, frames):
         record = position_record(model, float(position), direction)
         axles = record_axles(model, record, basis.length)
         values = base.copy()
-        for axle in axles:
-            values += basis.unit([axle["x"]])[0] * axle["load"]
+        if span_scale is not None:  # v1.05: axle factor per span, by station
+            moving = np.zeros(basis.nresponse)
+            for axle in axles:
+                moving += basis.unit([axle["x"]])[0] * axle["load"]
+            values += moving * span_scale
+        else:
+            for axle in axles:
+                values += basis.unit([axle["x"]])[0] * axle["load"]
         if ls is not None:  # per-girder live effects (S6-25 FT by zone)
             values = dead * (1 if ds is None else ds) + (values - dead) * ls
         frame_lane = lane
@@ -1866,6 +1940,13 @@ def snapshot(model, record, target_index=None, sense="max"):
     values = dead.copy()
     for axle in axles:
         values += basis.unit([axle["x"]])[0] * axle["load"]
+    span_scale = axle_scale(model, basis) if not walkers else None
+    if span_scale is not None:
+        # v1.05: axle part alone, scaled per station once the physical
+        # arrangement (equilibrium, graph) is built.
+        moving = np.zeros(basis.nresponse)
+        for axle in axles:
+            moving += basis.unit([axle["x"]])[0] * axle["load"]
     lane_intervals = []
     if is_lane and model.load_mode != "dead":
         if walkers:
@@ -1934,6 +2015,23 @@ def snapshot(model, record, target_index=None, sense="max"):
             a, b, w = load["start"], load["end"], load["w"]
             gv -= w * np.clip(gx - a, 0, b - a)
             gm -= w / 2 * (np.maximum(gx - a, 0) ** 2 - np.maximum(gx - b, 0) ** 2)
+    if span_scale is not None:
+        # v1.05: per-span axle factor on the axle effects, station by station
+        # (like the FT zones); the lane load is not amplified.
+        ns = basis.ns
+        ra, mra = moving[3 * nx : 3 * nx + ns], moving[3 * nx + ns :]
+        av = ra @ (basis.support_x[:, None] < gc)
+        am = ra @ np.maximum(gx[None, :] - basis.support_x[:, None], 0)
+        am -= mra @ (basis.support_x[:, None] < gc)
+        for axle in axles:
+            av -= axle["load"] * (axle["x"] < gc)
+            am -= axle["load"] * np.maximum(gx - axle["x"], 0)
+        fg = station_axle_factors(
+            model, basis, gx, [side for _, side in graph_stations]
+        )
+        gv = gv + av * (fg - 1)
+        gm = gm + am * (fg - 1)
+        values = values + moving * (span_scale - 1)
     if ft_applied(model):
         # Per-girder effects: the live part (trucks and lane load) takes the
         # zone FT (V: shear, M and δ: moment), the dead-load shear of an

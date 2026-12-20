@@ -11,6 +11,8 @@ from .sections import self_weight_pieces
 
 CANADIAN_VEHICLES = {"CL625", "CL750QC"}
 HL93_VEHICLES = {"HL93Truck", "HL93Tandem"}
+# v1.05: S6-25 14.9.3, DLA multiplier of a permit vehicle at controlled speed.
+SPEED_DLA = {"le10": 0.30, "le25": 0.50, "le40": 0.75, "gt40": 1.00}
 FULL_VEHICLES = HL93_VEHICLES | {"Cooper", "Maintenance"}
 
 # v0.9.97: S6-25 Section 14 evaluation loads (Figure 14.1): CL-W truck,
@@ -60,20 +62,34 @@ def vehicle_data(live: LiveLoad, rear_spacing: float | None = None):
     return np.asarray(veh.axw, float), np.asarray(veh.axle_coords, float)
 
 
-def dynamic_factor(ids, enabled=True, canadian=True, vehicle: str | None = None):
-    """Return the vehicle dynamic allowance without altering nominal weights."""
+def speed_multiplier(live: LiveLoad) -> float:
+    """S6-25 14.9.3 multiplier of the DLA (1 when the option is off)."""
+    return SPEED_DLA[live.speed] if live.speed_control else 1.0
+
+
+def dynamic_factor(
+    ids, enabled=True, canadian=True, vehicle: str | None = None, speed=1.0
+):
+    """Return the vehicle dynamic allowance without altering nominal weights.
+
+    ``speed`` multiplies the allowance only (S6-25 14.9.3): 1 + k DLA.
+    """
     if not enabled:
         return 1.0
     if vehicle in HL93_VEHICLES:
         # AASHTO LRFD HL-93: IM = 33% on truck/tandem point loads only.
-        return 1.33
-    if vehicle in {"Cooper", "Maintenance"}:
+        factor = 1.33
+    elif vehicle in {"Cooper", "Maintenance"}:
         return 1.0
-    if len(ids) == 1:
-        return 1.4
-    if len(ids) == 2 or (canadian and tuple(ids) == (1, 2, 3)):
-        return 1.3
-    return 1.25
+    elif len(ids) == 1:
+        factor = 1.4
+    elif len(ids) == 2 or (canadian and tuple(ids) == (1, 2, 3)):
+        factor = 1.3
+    else:
+        factor = 1.25
+    if speed == 1.0:
+        return factor
+    return 1.0 + speed * (factor - 1.0)
 
 
 def axle_groups(live: LiveLoad):
@@ -83,7 +99,9 @@ def axle_groups(live: LiveLoad):
         return [
             {
                 "axles": ids,
-                "factor": dynamic_factor(ids, live.dynamic, False, live.vehicle),
+                "factor": dynamic_factor(
+                    ids, live.dynamic, False, live.vehicle, speed_multiplier(live)
+                ),
                 "mask": np.ones(len(weights)),
             }
         ]
@@ -92,7 +110,11 @@ def axle_groups(live: LiveLoad):
         for ids in combinations(range(1, len(weights) + 1), n):
             mask = np.array([i + 1 in ids for i in range(len(weights))], float)
             factor = dynamic_factor(
-                ids, live.dynamic, live.vehicle in CANADIAN_VEHICLES, live.vehicle
+                ids,
+                live.dynamic,
+                live.vehicle in CANADIAN_VEHICLES,
+                live.vehicle,
+                speed_multiplier(live),
             )
             groups.append({"axles": list(ids), "factor": factor, "mask": mask})
     return groups
