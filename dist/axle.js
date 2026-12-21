@@ -211,8 +211,8 @@ Object.assign(words.en,{slabSolid:'Solid slab',slabVoided:'Voided slab',slabWidt
 })();
 Object.assign(words.fr,{axleSlabShearInt:'FT portion int.',axleSlabShearExt:'FT portion ext. × Fs'});
 Object.assign(words.en,{axleSlabShearInt:'FT interior portion',axleSlabShearExt:'FT exterior portion × Fs'});
-Object.assign(words.fr,{axleOffHint:'Aucun facteur d’essieu par défaut : cochez « Calculer la fraction de charge de camion » pour le calculer, puis « Appliquer » pour l’appliquer aux enveloppes.'});
-Object.assign(words.en,{axleOffHint:'No axle factor by default: tick “Compute the truck load fraction” to compute it, then “Apply” to apply it to the envelopes.'});
+Object.assign(words.fr,{axleOffHint:'Aucun facteur d’essieu par défaut : cochez « Calculer la fraction de charge de camion », puis « Appliquer ».'});
+Object.assign(words.en,{axleOffHint:'No axle factor by default: tick “Compute the truck load fraction”, then “Apply”.'});
 Object.assign(words.fr,{axleStateOff:'Non activé : aucun facteur d’essieu sur les résultats.',axleStateComputed:'Calculé, non appliqué aux enveloppes.',axleStateApplied:'Appliqué aux enveloppes.',axleSettingsOpen:'Régler le FT dans l’onglet FT · S6-25 ↗'});
 Object.assign(words.en,{axleStateOff:'Off: no axle factor on the results.',axleStateComputed:'Computed, not applied to the envelopes.',axleStateApplied:'Applied to the envelopes.',axleSettingsOpen:'Set FT in the FT · S6-25 tab ↗'});
 
@@ -323,12 +323,17 @@ document.addEventListener('click',e=>{
  axleSettings().le_override={};$$('#axle-le-grid [data-le]').forEach(el=>el.value='');axleLeCommit();
 });
 Object.assign(words.fr,{leMethod:'Extrémités encastrées (Le)',leIntegral:'Culée intégrale (5.1 d)',leFrame:'Portique (C5.7)',hLeftFrame:'Hauteur du portique h₁ (m)',hRightFrame:'Hauteur du portique h₂ (m)',
- leFrameHint:'Portique ou pont intégral : encastrez les culées ou donnez-leur un ressort (onglet Structure) pour obtenir les Le de la figure C5.7.',
+ leFrameHint:'Portique ou pont intégral : encastrez les culées ou donnez-leur un ressort (onglet Géométrie) pour obtenir les Le de la figure C5.7.',
  leManualTitle:'Ajuster Le à la main',leManual:'manuel',leFigure:'Figure',leManualReset:'Revenir aux Le des figures',
  leManualHelp:'Une case vide prend le Le de la figure. Une valeur saisie remplace Le pour cette travée (M+) ou cet appui (M−); les limites de 3 et 60 m (art. 5.6.4.6) s’appliquent toujours et l’étendue des zones ne change pas.'});
 Object.assign(words.en,{leMethod:'Fixed ends (Le)',leIntegral:'Integral (5.1 d)',leFrame:'Rigid frame (C5.7)',hLeftFrame:'Frame height h₁ (m)',hRightFrame:'Frame height h₂ (m)',
- leFrameHint:'Rigid frame or integral bridge: fix the abutments or give them a spring (Structure tab) to get the Le of Figure C5.7.',
+ leFrameHint:'Rigid frame or integral bridge: fix the abutments or give them a spring (Geometry tab) to get the Le of Figure C5.7.',
  leManualTitle:'Adjust Le by hand',leManual:'manual',leFigure:'Figure',leManualReset:'Back to the Le of the figures',
  leManualHelp:'An empty cell takes the Le of the figure. A value replaces Le for that span (M+) or support (M−); the 3 m and 60 m limits (cl. 5.6.4.6) still apply and the zone extents do not change.'});
 // v1.04: a project opened while the FT window is open redraws its inputs.
 {const ap=applyProject;applyProject=function(){const r=ap.apply(this,arguments);axleLeKeys='';if(axleDialogOpen())renderAxleView();return r;};}
+// v1.05: the group also holds the manual axle factor (single or per span).
+{const gm=axleGroupMeta;axleGroupMeta=function(){if(axleApplied()||model?.live?.source==='pedestrian')return gm.apply(this,arguments);const l=model.live;if(l.axle_per_span)return `${t('axlePerSpan')} ×${qbAxleFactors().map(f=>fmt(f,2)).join(' / ')}`;return (l.axle_factor??1)!==1?`×${fmt(l.axle_factor,2)}`:gm.apply(this,arguments);};}
+document.addEventListener('input',e=>{const path=e.target.dataset?.path;if(!model||!path||!path.startsWith('live.axle_factor'))return;setTimeout(()=>{const m=document.querySelector('details[data-group="loads-ft"] .group-meta');if(m)m.innerHTML=axleGroupMeta();});});
+Object.assign(words.fr,{axleGroup:'Facteur d’essieu'});
+Object.assign(words.en,{axleGroup:'Axle factor'});

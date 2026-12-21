@@ -143,8 +143,8 @@ PRESETS = (
             "en": "2 steel spans 34.8 m · CL-750-QC",
         },
         {
-            "fr": "Poutre d’acier continue, goussets paraboliques jusqu’à 1800 mm sur la pile (modèle historique).",
-            "en": "Continuous steel girder, parabolic haunches to 1800 mm over the pier (historic model).",
+            "fr": "Poutre d’acier continue, goussets paraboliques jusqu’à 1800 mm sur la pile.",
+            "en": "Continuous steel girder, parabolic haunches to 1800 mm over the pier.",
         },
         two_span_steel,
     ),

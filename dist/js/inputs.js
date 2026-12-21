@@ -28,7 +28,7 @@ function qbEvalOn(live=model?.live){return !!live&&live.vehicle==='CL625'&&['1',
 function qbEvalLane(live=model?.live){return {A:9,B:8,CD:7,C:7,D:7}[live?.road_class||'A'];}
 function vehicleName(vehicle=model.live.vehicle) {if(vehicle===model?.live?.vehicle&&qbEvalOn())return `CL${model.live.evaluation}-625`;return vehicle==='CL625'?'CL-625':vehicle==='CL750QC'?'CL-750-QC':vehicle==='HL93Truck'?t('hl93Truck'):vehicle==='HL93Tandem'?t('hl93Tandem'):vehicle==='Cooper'?t('cooper'):vehicle==='Maintenance'?t('maintenance'):t('custom');}
 function canadianLaneVehicle(vehicle=model.live.vehicle) {return ['CL625','CL750QC','custom'].includes(vehicle);}
-function visualAxleFactor(record=snap?.record) {const lane=record?record.case==='lane':model.live.case==='lane',reduction=lane&&canadianLaneVehicle()?(record?.fraction??(model.live.vehicle==='CL625'||qbEvalOn()?.8:model.live.lane_fraction)):1;return (model.live.axle_factor??1)*reduction;}
+function visualAxleFactor(record=snap?.record,x) {const lane=record?record.case==='lane':model.live.case==='lane',reduction=lane&&canadianLaneVehicle()?(record?.fraction??(model.live.vehicle==='CL625'||qbEvalOn()?.8:model.live.lane_fraction)):1;return (x!==undefined?qbAxleFactorAt(x):(model.live.axle_factor??1))*reduction;}
 function positionBounds() {
  const total=model.spans.reduce((v,s)=>v+s.length,0),{spaces}=vehiclePattern(),wheelbase=spaces.reduce((v,s)=>v+s,0);
  return manualDirection==='forward'?{min:0,max:total+wheelbase}:{min:-wheelbase,max:total};
@@ -62,7 +62,7 @@ function renderInputs() {
   cards+=`<button class="add-button" id="add-section">${t('addSection')}</button>`;
   html+=inputGroup('sec-model',t('sectionMode'),cards,true,`${model.sections.length} · ${model.nonprismatic?t('variableShort'):t('prismaticShort')}`);
   let spans=model.spans.map((s,i)=>model.nonprismatic?spanZonesCard(s,i):`<section class="section-card"><b>${t('span')} ${i+1} · ${fmt(s.length)} m</b>${select('section',`spans.${i}.section`,s.section,sectionOptions())}</section>`).join('');
-  if(model.nonprismatic)spans+=`<p class="help">${t('zoneHelp')}</p><p class="note">${t('platesHelp')}</p>`;
+  if(model.nonprismatic)spans+=`<p class="help">${t('zoneHelp')}</p>`;
   html+=inputGroup('sec-spans',t('spanSection'),spans,true);
  } else if(model.load_mode==='thermal') {
   html+=imposedInputs();
@@ -81,8 +81,8 @@ function renderInputs() {
   if(model.live.vehicle==='CL625')live+=select('evalLevel','live.evaluation',model.live.evaluation||'design',[['design',t('evalDesign')],['1',t('evalLevel1')],['2',t('evalLevel2')],['3',t('evalLevel3')]]);
   const pattern=vehiclePattern(),weights=pattern.weights,gaps=pattern.spaces,hasLane=model.live.vehicle!=='Maintenance';
   const ftApplied=typeof axleApplied==='function'&&axleApplied();
-  live+=`<div class="field-row">${field('loadFactor','live.factor',model.live.factor??1)}${ftApplied?field('axleFactor','live.axle_factor',model.live.axle_factor??1).replace('<input ','<input disabled title="'+esc(t('axleReplaces'))+'" '):field('axleFactor','live.axle_factor',model.live.axle_factor??1)}</div>`;
-  if(ftApplied)live+=`<p class="note axle-replaces">${t('axleReplaces')}</p>`;
+  // v1.05: the manual axle factor moved to the axle-factor group (qbManualAxleHtml).
+  live+=`<div class="field-row">${field('loadFactor','live.factor',model.live.factor??1)}</div>`;
   if(model.live.vehicle==='custom')live+=`<label class="field"><span>${t('axleCount')}</span><select id="axle-count">${[1,2,3,4,5,6,7].map(n=>`<option ${n===weights.length?'selected':''}>${n}</option>`).join('')}</select></label>`;
   if(model.live.vehicle==='Cooper')live+=`${field('cooperE','live.cooper_e',model.live.cooper_e,'',{min:10,max:200})}<div class="case-breakdown">18 ${t('axles').toLowerCase()} · E${fmt(model.live.cooper_e,0)} · ${t('laneIntensity')}: ${fmt(model.live.cooper_e/10*4.4482216/.3048,1)}</div>`;
   else {live+=`<table class="axle-table"><thead><tr><th>${t('axle')}</th><th>${t('load')}</th><th>${t('spacing')}</th></tr></thead><tbody>${weights.map((w,i)=>`<tr><td>${i+1}</td><td>${model.live.vehicle==='custom'?`<input aria-label="${t('axle')} ${i+1} ${t('load')}" type="number" min="0.1" max="10000" step="any" data-path="live.weights.${i}" value="${w}">`:fmt(w,0)}</td><td>${i<gaps.length?(model.live.vehicle==='custom'?`<input aria-label="${t('spacing')} ${i+1}" type="number" min="0.01" max="50" step="any" data-path="live.spacings.${i}" value="${gaps[i]}">`:fmt(gaps[i],1)):'—'}</td></tr>`).join('')}</tbody></table><div class="case-breakdown">Σ ${fmt(weights.reduce((a,b)=>a+b,0),0)} kN · ${fmt(gaps.reduce((a,b)=>a+b,0),1)} m</div>`;if(model.live.vehicle==='HL93Truck')live+=`<p class="help">${t('hl93Spacing')}</p>`;}
@@ -97,12 +97,14 @@ function renderInputs() {
    if(model.live.vehicle==='custom')live+=field('laneIntensity','live.lane_w',model.live.lane_w);else live+=`<p class="note">${t('laneIntensity')}: <b>${fmt(laneW,1)}</b>${model.live.vehicle==='CL625'||evalOn?' · 80 %':''}</p>`;
    // v0.9.97: the lane UDL is always on the spans that increase each effect (no option).
   }
-  live+=['Cooper','Maintenance'].includes(model.live.vehicle)?`<p class="help">${t('noDynamic')}</p>`:`<label class="toggle-row"><input type="checkbox" data-path="live.dynamic" ${model.live.dynamic?'checked':''}>${t('dynamic')}</label>`;live+=`<p class="help">${t('bothDirectionsAlways')}</p>`;
+  live+=['Cooper','Maintenance'].includes(model.live.vehicle)?`<p class="help">${t('noDynamic')}</p>`:`<label class="toggle-row"><input type="checkbox" data-path="live.dynamic" ${model.live.dynamic?'checked':''}>${t('dynamic')}</label>`;
+  live+=qbSpeedHtml();
+  live+=`<p class="help">${t('bothDirectionsAlways')}</p>`;
   const walkers=model.live.source==='pedestrian';
   if(walkers)live=`<p class="note ped-replaced">${t('vehicleReplaced')}</p><div class="ped-dimmed">${live}</div>`;
   html+=inputGroup('loads-live',t('liveLoads'),live,false,walkers?t('pedestrianShort'):vehicleName());
   html+=inputGroup('loads-ped',t('pedestrianGroup'),pedestrianCard(),walkers,walkers?t('pedOnShort'):t('offShort'));
-  if(typeof axleCard==='function')html+=inputGroup('loads-ft',t('axleGroup'),(walkers?`<p class="note">${t('ftNotPedestrian')}</p>`:'')+axleCard(),false,typeof axleGroupMeta==='function'?axleGroupMeta():'');
+  if(typeof axleCard==='function')html+=inputGroup('loads-ft',t('axleGroup'),(walkers?`<p class="note">${t('ftNotPedestrian')}</p>`:'')+qbManualAxleHtml()+axleCard(),false,typeof axleGroupMeta==='function'?axleGroupMeta():'');
  }
  $('#input-content').innerHTML=html;
 }
@@ -114,7 +116,7 @@ function translate() {
  $('#en').classList.toggle('selected',lang==='en');$('#fr').classList.toggle('selected',lang==='fr');
  $('#en').setAttribute('aria-pressed',lang==='en');$('#fr').setAttribute('aria-pressed',lang==='fr');
  renderInputs();renderResults();renderBeam();updateProjectState();
- if(result && !$('#excel').disabled) $('#status').textContent=`${t('ready')} · ${fmt(result.meta.elapsed,2)} s`;
+ if(result && !$('#excel').disabled) $('#status').textContent=t('ready');
  else if($('#status').classList.contains('busy')) $('#status').textContent=t('solving');
 }
 function setValue(path,value) {
@@ -305,3 +307,38 @@ function jointGroup(){
  const meta=j.enabled?`${t(j.kind==='cut'?'jointCutShort':'jointHingeShort')} · ${fmt(j.x,2)} m`:t('jointOff');
  return inputGroup('geo-joint',t('jointTitle'),b,!!j.enabled,meta);
 }
+// v1.05: manual axle factor, one value or one per span, in the axle-factor
+// group; S6-25 14.9.3 controlled speed under the dynamic allowance.
+function qbAxleFactors(){const l=model.live,n=model.spans.length,a=Array.isArray(l.axle_factors)?l.axle_factors.slice(0,n):[];while(a.length<n)a.push(l.axle_factor??1);return a;}
+function qbAxleSync(){if(model?.live?.axle_per_span)model.live.axle_factors=qbAxleFactors();}
+function qbAxleFactorAt(x,side='right'){
+ if(!model.live.axle_per_span)return model.live.axle_factor??1;
+ const f=qbAxleFactors(),q=x+(side==='left'?-1e-9:1e-9);let end=0;
+ for(let i=0;i<f.length;i++){end+=model.spans[i].length;if(q<end)return f[i];}
+ return f.at(-1);
+}
+function qbManualAxleHtml(){
+ qbAxleSync();
+ const l=model.live,ft=typeof axleApplied==='function'&&axleApplied(),off=ft?` disabled title="${esc(t('axleReplaces'))}"`:'';
+ let h=`<div class="axle-manual${ft?' replaced':''}">`;
+ if(!l.axle_per_span)h+=`<div class="field-row">${field('axleFactorManual','live.axle_factor',l.axle_factor??1).replace('<input ',`<input${off} `)}</div>`;
+ h+=`<label class="toggle-row"><input type="checkbox" data-path="live.axle_per_span" ${l.axle_per_span?'checked':''}${off}>${t('axlePerSpan')}</label>`;
+ if(l.axle_per_span)h+=`<div class="axle-span-grid">${qbAxleFactors().map((f,i)=>`<label class="axle-span-field" for="f-live-axle_factors-${i}"><span>T${i+1}</span><input id="f-live-axle_factors-${i}" data-path="live.axle_factors.${i}" data-scale="1" type="number" step="any" min="0" max="1000" value="${+Number(f).toPrecision(12)}" aria-label="${esc(t('axleFactor'))} T${i+1}"${off}></label>`).join('')}</div>`;
+ if(ft)h+=`<p class="note axle-replaces">${t('axleReplaces')}</p>`;
+ return h+`</div>`;
+}
+function qbAxleCaseText(){
+ const l=model.live;
+ if(l.axle_per_span)return `${t('axleFactor')} ×${qbAxleFactors().map(f=>fmt(f,2)).join(' / ')}`;
+ return `${t('axleFactor')} ×${fmt(l.axle_factor??1,2)}`;
+}
+function qbHasDla(){return !['Cooper','Maintenance'].includes(model.live.vehicle);}
+function qbSpeedOn(){return !!(model.live.speed_control&&model.live.dynamic&&qbHasDla());}
+function qbSpeedHtml(){
+ const l=model.live;if(!qbHasDla()||!l.dynamic)return '';
+ let h=`<label class="toggle-row"><input type="checkbox" data-path="live.speed_control" ${l.speed_control?'checked':''}>${t('speedControl')}</label>`;
+ if(l.speed_control)h+=select('speedRange','live.speed',l.speed||'le10',[['le10',`≤ 10 km/h · ${fmt(.3,2)}`],['le25',`${t('speed10to25')} · ${fmt(.5,2)}`],['le40',`${t('speed25to40')} · ${fmt(.75,2)}`],['gt40',`> 40 km/h · ${fmt(1,2)}`]]);
+ return h;
+}
+Object.assign(words.fr,{axleFactorManual:'Facteur manuel',axlePerSpan:'Par travée',speedControl:'Vitesse contrôlée (S6-25, 14.9.3)',speedRange:'Vitesse · multiplicateur de la CMD',speed10to25:'10 à 25 km/h',speed25to40:'25 à 40 km/h'});
+Object.assign(words.en,{axleFactorManual:'Manual factor',axlePerSpan:'Per span',speedControl:'Controlled speed (S6-25, 14.9.3)',speedRange:'Speed · DLA multiplier',speed10to25:'10 to 25 km/h',speed25to40:'25 to 40 km/h'});

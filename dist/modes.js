@@ -11,9 +11,9 @@ Object.assign(words.en,{
  mode:"Mode",frequency:"Frequency",period:"Period",modalMassShort:"Modal mass",cumulative:"Cumulative",shape:"Shape",symS:"Symmetric",symA:"Antisymmetric",
  modalCaption:"Mode {n} · f = {f} Hz · T = {T} s · {sym}modal mass {m} %",slowed:"slowed ×{k}",realSpeed:"true speed",tooFast:"too fast for the screen: slowed ×{k}",
  massNoteDead:"Mass = unfactored permanent loads ÷ g: {m} t/m on average, {M} t in total. Load factors are not mass.",massNoteCustom:"Imposed mass {w} kN/m ÷ g = {m} t/m, {M} t in total.",modesUnloaded:"{L} m of deck carry no permanent load, hence no mass.",
- refNote:"Benchmark · isolated simply supported span, f = π/(2L²)·√(EI/m):",methodModal:"Euler-Bernoulli elements (the formulation of PyCBA BeamAnalysis.modal), consistent mass, {n} elements, EI(x) integrated with 3-point Gauss, supports and rotational springs as in the static model. Vertical bending of one girder line only: no torsion, no vehicle-bridge interaction, no damping. The modal mass is the share of the deck mass mobilised by a uniform vertical motion (±1-2 %).",
+ refNote:"Benchmark · isolated simply supported span, f = π/(2L²)·√(EI/m):",methodModal:"Euler-Bernoulli elements, consistent mass, {n} elements, EI(x) integrated with 3-point Gauss, supports and rotational springs as in the static model. Vertical bending of one girder line only: no torsion, no vehicle-bridge interaction, no damping. The modal mass is the share of the deck mass mobilised by a uniform vertical motion (±1-2 %).",
  pedestrianBand:"Shaded bands: vertical pedestrian resonance risk (Sétra 2006): 1.7-2.1 Hz maximum, 1-2.6 Hz medium, 2.6-5 Hz low (2nd harmonic).",
- modesHint:"Click a mode, or use ← →. The deck drawing above vibrates in the selected mode (arbitrary amplitude).",nodes:"nodes"
+ modesHint:"Click a mode or use ← →. The deck drawing above vibrates in the selected mode (arbitrary amplitude).",nodes:"nodes"
 });
 Object.assign(words.fr,{
  modesTitle:"Vibrations libres · flexion verticale",deckModes:"TABLIER · MODE PROPRE",modalMass:"Masse",massDead:"Charges permanentes ÷ g (non pondérées)",massCustom:"Masse imposée (kN/m)",modalCount:"Modes",
@@ -22,9 +22,9 @@ Object.assign(words.fr,{
  mode:"Mode",frequency:"Fréquence",period:"Période",modalMassShort:"Masse modale",cumulative:"Cumul",shape:"Forme",symS:"Symétrique",symA:"Antisymétrique",
  modalCaption:"Mode {n} · f = {f} Hz · T = {T} s · {sym}masse modale {m} %",slowed:"ralenti ×{k}",realSpeed:"vitesse réelle",tooFast:"trop rapide pour l’écran : ralenti ×{k}",
  massNoteDead:"Masse = charges permanentes non pondérées ÷ g : {m} t/m en moyenne, {M} t au total. Les facteurs de charge ne sont pas de la masse.",massNoteCustom:"Masse imposée {w} kN/m ÷ g = {m} t/m, {M} t au total.",modesUnloaded:"{L} m de tablier sans charge permanente, donc sans masse.",
- refNote:"Repère · travée isolée simplement appuyée, f = π/(2L²)·√(EI/m) :",methodModal:"Éléments d’Euler-Bernoulli (formulation de PyCBA BeamAnalysis.modal), masse cohérente, {n} éléments, EI(x) intégré par Gauss à 3 points, appuis et ressorts de rotation comme dans le modèle statique. Flexion verticale d’une ligne de poutre seulement : ni torsion, ni interaction véhicule-pont, ni amortissement. La masse modale est la part de la masse du tablier mobilisée par un mouvement vertical uniforme (±1-2 %).",
+ refNote:"Repère · travée isolée simplement appuyée, f = π/(2L²)·√(EI/m) :",methodModal:"Éléments d’Euler-Bernoulli, masse cohérente, {n} éléments, EI(x) intégré par Gauss à 3 points, appuis et ressorts de rotation comme dans le modèle statique. Flexion verticale d’une ligne de poutre seulement : ni torsion, ni interaction véhicule-pont, ni amortissement. La masse modale est la part de la masse du tablier mobilisée par un mouvement vertical uniforme (±1-2 %).",
  pedestrianBand:"Bandes ombrées : risque de résonance piétonne verticale (Sétra 2006) : 1,7-2,1 Hz maximal, 1-2,6 Hz moyen, 2,6-5 Hz faible (2ᵉ harmonique).",
- modesHint:"Cliquez sur un mode, ou utilisez ← →. Le tablier dessiné plus haut vibre selon le mode choisi (amplitude arbitraire).",nodes:"nœuds"
+ modesHint:"Cliquez un mode ou utilisez ← →. Le tablier dessiné plus haut vibre selon le mode choisi (amplitude arbitraire).",nodes:"nœuds"
 });
 const tf=(key,values)=>t(key).replace(/\{(\w+)\}/g,(_,k)=>values[k]);
 let modalData=null,modalSel=0,modalToken=0,modalTimer=null,modalRAF=null,modalSpeed='real',modalState='idle',modalError='';

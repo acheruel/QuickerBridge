@@ -88,13 +88,15 @@ def test_class_is_worst_of_three_plates():
 
 def test_class_4_flange_effective_modulus():
     s = example_section()
-    s.top_width, s.top_thickness = 500, 10  # b/2t = 25 > 200/√345
+    s.top_width, s.top_thickness = 500, 10  # b/2t = 25 > 250/√345
     out = resistance(s, Resistance(), "steel")
     assert out["classes"]["top_flange"]["class"] == 4
     p = out["positive"]
     t = 10
+    # v1.05: effective outstand at the class 3 limit of S6-25 Table 10.3,
+    # 250 t/√Fy (was 200 t/√Fy).
     assert p["effective_width"] == pytest.approx(
-        2 * min(200 * t / math.sqrt(345), 30 * t)
+        2 * min(250 * t / math.sqrt(345), 30 * t)
     )
     gross = girder(s)
     assert p["My"] < min(gross["S_top"], gross["S_bot"]) * 345 / 1e6
@@ -284,6 +286,7 @@ def test_schema_15_migration_of_v0997_resistance():
         "stiffened": False,
         "stiffener_spacing": 2500,
         "unbraced_length": 6000,
+        "omega2_auto": False,  # v1.05 (schema 19, default off)
     }
     assert data["model"]["live"]["evaluation"] == "design"
     assert data["model"]["live"]["road_class"] == "CD"

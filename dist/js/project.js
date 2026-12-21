@@ -71,11 +71,11 @@ async function downloadExcel() {
   const previous=$('#excel-file');if(previous){URL.revokeObjectURL(previous.href);previous.remove();}
   const a=document.createElement('a');a.id='excel-file';a.href=url;a.download=`${safe} - QuickerBridge v${QB_META.version} - ${day}.xlsx`;a.textContent=language==='fr'?'Fichier prêt ↓':'File ready ↓';a.className='excel-file';$('#excel').after(a);a.click();
  }catch(e){console.error(e);if(String(e).includes('excel.unavailable')){excelAvailable=false;$('#excel').title=t('excelUnavailable');$('#excel').classList.add('excel-off');$('#error').textContent=t('excelUnavailable');}else $('#error').textContent=t('failed');$('#error').classList.remove('hidden')}
- finally{if(token===revision)$('#excel').disabled=false;$('#excel .mi-label').textContent=t('excelExport');if(result)$('#status').textContent=`${t('ready')} · ${fmt(result.meta.elapsed,2)} s`;}
+ finally{if(token===revision)$('#excel').disabled=false;$('#excel .mi-label').textContent=t('excelExport');if(result)$('#status').textContent=t('ready');}
 }
 function renderExamplesMenu(){
  const box=$('#examples-list');if(!box)return;const list=window.QB_EXAMPLES||[];
- box.innerHTML=`<div class="menu-head">${t('examplesHead')}</div>`+list.map(ex=>`<button type="button" role="menuitem" data-example="${esc(ex.id)}"><span class="ex-dot" aria-hidden="true"></span><span class="mi-text"><b>${esc(ex.name[lang]||ex.name.fr)}</b></span></button>`).join('')+`<div class="menu-foot">${t('examplesNote')}</div>`;
+ box.innerHTML=list.map(ex=>`<button type="button" role="menuitem" data-example="${esc(ex.id)}"><span class="mi-text"><b>${esc(ex.name[lang]||ex.name.fr)}</b></span></button>`).join('')+`<div class="menu-foot">${t('examplesNote')}</div>`;
 }
 async function loadExample(id){
  const ex=(window.QB_EXAMPLES||[]).find(e=>e.id===id);if(!ex)return;

@@ -1,9 +1,9 @@
 {
   "format": "QuickerBridgeProject",
-  "schema_version": 18,
-  "app_version": "1.04",
+  "schema_version": 19,
+  "app_version": "1.05",
   "name": "3 travées NEBT 1600 · 30-35-30 m · CL-625",
-  "saved_at": "2026-11-29T00:00:00Z",
+  "saved_at": "2026-12-19T00:00:00Z",
   "model": {
     "spans": [
       {
@@ -98,7 +98,11 @@
       "road_class": "A",
       "factor": 1.0,
       "axle_factor": 1.0,
+      "axle_per_span": false,
+      "axle_factors": [],
       "dynamic": true,
+      "speed_control": false,
+      "speed": "le10",
       "two_trucks": false,
       "direction": "both"
     },
@@ -131,7 +135,8 @@
       "stiffened": true,
       "stiffener_spacing": 3000.0,
       "unbraced_length": 6000.0,
-      "effects": "both"
+      "effects": "both",
+      "omega2_auto": false
     },
     "joint": {
       "enabled": false,

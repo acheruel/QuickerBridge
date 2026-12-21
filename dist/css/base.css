@@ -173,7 +173,6 @@ tr:hover td{background:#f0f8f5}
   #beam{height:125px}
 }
 @media(prefers-reduced-motion:reduce){
-  .qb-reveal *,.qb-reveal{animation:none!important}
   .qb-menu.open>.menu-pop{animation:none}
   *{scroll-behavior:auto!important}
   .panel-toggle svg,.input-group>summary::before,.case-band button{transition:none}

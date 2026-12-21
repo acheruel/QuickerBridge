@@ -7,7 +7,7 @@ function influenceRows(){
  return rows;
 }
 function ilValue(values,x){const xs=influenceData.x;let j=1;while(j<xs.length-1&&xs[j]<x)j++;const a=xs[j-1],b=xs[j],f=b>a?(x-a)/(b-a):0;return values[j-1]+(values[j]-values[j-1])*Math.max(0,Math.min(1,f));}
-function influenceSum(){const g=influenceData?.governing_max;if(!g)return null;return g.axles.reduce((v,a)=>v+a.load*ilValue(influenceData.M,a.x),0);}
+function influenceSum(){const g=influenceData?.governing_max;if(!g)return null;return g.axles.reduce((v,a)=>v+a.load*ilValue(influenceData.M,a.x),0)*(model.live.axle_per_span&&!(typeof axleApplied==='function'&&axleApplied())&&model.live.source!=='pedestrian'?qbAxleFactorAt(influenceData.x_station,influenceData.side):1);}
 function influenceSummary(){
  const il=influenceData,sum=influenceSum(),g=il.governing_max;
  let text=`${t('ilAt')} x = ${fmt(il.x_station)} m (${t(il.side)}) · R${il.support}`;

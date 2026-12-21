@@ -22,8 +22,8 @@ Conventions follow the validated reference sheet (author, 2026-10-01):
 * negative-moment region (v0.9.5): the slab is cracked, so I' counts the steel
   girder and both bar layers (in tension) only; no concrete, no 3n / 1n.
 
-Section classes (CSA S6, 10.9.2.1, no axial load): flanges b/(2t) against
-145, 170, 200 / √Fy; web h/w against 1100, 1700, 1900 / √Fy; 10.10.2.1:
+Section classes (CSA S6-25, 10.9.2.1 and Table 10.3, no axial load): flanges
+b/(2t) against 145, 170, 250 / √Fy (v1.05: class 3 was 200); web h/w against 1100, 1700, 1900 / √Fy; 10.10.2.1:
 2 dc / w of the steel section alone in positive bending against 1900 / √Fy.
 """
 
@@ -32,6 +32,10 @@ import math
 from .models import CompositeSlab, Section
 
 BARS = {"10M": (11.3, 100.0), "15M": (16.0, 200.0), "20M": (19.5, 300.0)}
+# S6-25 Table 10.3: flange outstands of I-sections b/t (classes 1, 2, 3),
+# webs in flexural compression h/w, numerators over √Fy.
+FLANGE_LIMITS = (145, 170, 250)
+WEB_LIMITS = (1100, 1700, 1900)
 NU_CONCRETE, NU_STEEL = 0.18, 0.3
 
 
@@ -99,18 +103,14 @@ def steel_properties(s: Section, fy: float = 345.0, y3: float | None = None) -> 
     root = math.sqrt(fy)
 
     def flange_class(ratio):
-        for k, limit in ((1, 145), (2, 170), (3, 200)):
+        for k, limit in zip((1, 2, 3), FLANGE_LIMITS):
             if ratio <= limit / root:
                 return k
         return 4
 
     web_ratio = hw / tw
     web_class = next(
-        (
-            k
-            for k, limit in ((1, 1100), (2, 1700), (3, 1900))
-            if web_ratio <= limit / root
-        ),
+        (k for k, limit in zip((1, 2, 3), WEB_LIMITS) if web_ratio <= limit / root),
         4,
     )
     dc = d - ybar - tt  # web depth in compression, steel alone, positive moment
@@ -138,8 +138,8 @@ def steel_properties(s: Section, fy: float = 345.0, y3: float | None = None) -> 
             "web_2dc": (2 * dc / tw, 2 * dc / tw > 1900 / root),
         },
         "limits": {
-            "flange": [145 / root, 170 / root, 200 / root],
-            "web": [1100 / root, 1700 / root, 1900 / root],
+            "flange": [v / root for v in FLANGE_LIMITS],
+            "web": [v / root for v in WEB_LIMITS],
         },
     }
 

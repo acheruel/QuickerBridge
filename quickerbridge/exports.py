@@ -7,14 +7,13 @@ import json
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.worksheet.table import Table, TableStyleInfo
-from openpyxl.chart import ScatterChart, Reference, Series
 
 from .version import APP_VERSION, AUTHOR, RELEASE_DATE
 
 
 WARNING = {
-    "en": "Indicative preliminary values only — not a substitute for detailed design.",
-    "fr": "Valeurs préliminaires indicatives seulement — ne remplacent pas une conception détaillée.",
+    "en": "Indicative preliminary values only; not a substitute for detailed design.",
+    "fr": "Valeurs préliminaires indicatives seulement; elles ne remplacent pas une conception détaillée.",
 }
 HEADERS = {
     "en": [
@@ -315,9 +314,282 @@ def distribution_sheet(wb, model, language):
         sheet.append([label, value])
 
 
+# v1.05: calculation sheets, one per effect. Each envelope value is split into
+# the raw dead and live effects, the factors, then the factored Md, Ml and
+# their sum (= the combined envelope shown in the app).
+CALC_EFFECTS = (
+    # key, block index (V, M, D, R), symbol, unit fr, unit en, sheet fr, sheet en
+    ("M", 1, "M", "kN·m", "kN·m", "Calcul M", "M calculation"),
+    ("V", 0, "V", "kN", "kN", "Calcul V", "V calculation"),
+    ("D", 2, "δ", "mm, bas +", "mm, down +", "Calcul flèche", "Deflection calculation"),
+    ("R", 3, "R", "kN, haut +", "kN, up +", "Calcul R", "R calculation"),
+)
+CASE_NAMES = {
+    "truck": ("camion", "truck"),
+    "lane": ("voie", "lane"),
+    "pedestrian": ("piétons", "pedestrians"),
+    "hl93_two_trucks": ("2 camions HL-93 × 0,9", "2 HL-93 trucks × 0.9"),
+    "unloaded": ("aucune surcharge", "no live load"),
+}
+
+
+def calc_headers(symbol, unit, fr, place, fs=False):
+    """Column order: raw D and L, factors, factored effects, sum, case.
+
+    ``fs``: the exterior-girder skew factor Fs multiplies the dead-load
+    effect (V and R): it is part of the effective αD."""
+    d, l = f"{symbol}d", f"{symbol}l"
+    if fr:
+        alpha = "αD permanentes (= Md / D" + (", Fs inclus)" if fs else ")")
+    else:
+        alpha = "αD dead factor (= Md / D" + (", Fs included)" if fs else ")")
+    if fr:
+        return place + [
+            "Enveloppe",
+            f"D : {symbol} permanent brut, non pondéré ({unit})",
+            f"L : {symbol} surcharge brute, non pondérée, CMD incluse ({unit})",
+            f"dont Lr : charge répartie, voie ou piétons ({unit})",
+            alpha,
+            "αL surcharge",
+            "k facteur d’essieu (essieux seulement)",
+            "FT",
+            f"{d} = αD·D ({unit})",
+            f"{l} = αL·FT·[k·(L − Lr) + Lr] ({unit})",
+            f"{d} + {l} ({unit})",
+            "Cas déterminant",
+            "1 + CMD du cas (déjà dans L)",
+        ]
+    return place + [
+        "Envelope",
+        f"D: raw dead {symbol}, unfactored ({unit})",
+        f"L: raw live {symbol}, unfactored, DLA included ({unit})",
+        f"of which Lr: distributed, lane or pedestrians ({unit})",
+        alpha,
+        "αL live factor",
+        "k axle factor (axles only)",
+        "FT",
+        f"{d} = αD·D ({unit})",
+        f"{l} = αL·FT·[k·(L − Lr) + Lr] ({unit})",
+        f"{d} + {l} ({unit})",
+        "Governing case",
+        "1 + DLA of the case (already in L)",
+    ]
+
+
+def decomposition(result):
+    """Raw dead and live effects and their factors, response by response.
+
+    Returns ``(rows, notes)`` where ``rows[sense][j]`` holds, for response
+    column ``j`` (V, M, D, R, Mr blocks of the engine), the raw dead effect D
+    (every permanent-load factor and Fs set to 1), the raw live effect L
+    (before αL, the axle factor k and FT; dynamic allowance and lane
+    fractions included), its distributed part Lr (lane UDL or pedestrians,
+    never amplified by k), the factors and the factored effects. The
+    factored values are those of the result itself:
+    Md + Ml = the combined envelope, Ml = αL·FT·(k·(L − Lr) + Lr).
+    """
+    import numpy as np
+
+    from .engine import (
+        axle_scale,
+        cached_basis,
+        dead_scale,
+        displayed_axle_factor,
+        lane_envelope,
+        live_scale,
+        structure_key,
+        vehicle_model,
+    )
+    from .loads import lane_parameters
+    from .models import Model
+
+    model = Model.model_validate(result["model"])
+    basis = cached_basis(structure_key(model))
+    count = basis.nresponse
+
+    def flat(values):
+        return np.r_[values["V"], values["M"], values["D"], values["R"], values["Mr"]]
+
+    dead = flat(result["dead"])
+    raw = np.zeros(count)
+    if model.load_mode != "live":
+        unit = model.model_copy(deep=True)
+        for load in unit.dead:
+            load.factor = 1.0
+        unit.self_weight.factor = 1.0
+        old = basis.model
+        basis.model = unit
+        try:
+            raw = basis.static_dead()[0]
+        finally:
+            basis.model = old
+    factors = {load.factor for load in model.dead if load.w}
+    if model.self_weight.apply:
+        factors.add(model.self_weight.factor)
+    uniform = factors.pop() if len(factors) == 1 else None
+    ft = live_scale(model, basis)
+    ft = np.ones(count) if ft is None else ft
+    k = axle_scale(model, basis)
+    k = np.full(count, displayed_axle_factor(model)) if k is None else k
+    vm = vehicle_model(model)
+    lane = {"min": np.zeros(count), "max": np.zeros(count)}
+    if vm is not None:
+        lane_w, _, style = lane_parameters(vm.live)
+        if vm.live.case != "truck" and style != "none":
+            lo, hi = lane_envelope(basis, vm.live.lane_extent)
+            lane = {"min": lo * lane_w, "max": hi * lane_w}
+    cases = result["case_min"] + result["case_max"]
+    two = (
+        0.9 * basis.full_lane(9.3)
+        if any((c or {}).get("case") == "hl93_two_trucks" for c in cases)
+        else None
+    )
+    alpha_l = model.live.factor
+    nx, ns = basis.nx, basis.ns
+    blocks = [(0, nx), (nx, 2 * nx), (2 * nx, 3 * nx), (3 * nx, 3 * nx + ns)]
+    blocks.append((3 * nx + ns, count))
+    scale_of = np.zeros(count)
+    for a, b in blocks:
+        scale_of[a:b] = np.abs(raw[a:b]).max(initial=0.0)
+    rows = {}
+    for sense in ("min", "max"):
+        combined = flat(result[sense])
+        out = []
+        for j in range(count):
+            record = result["case_" + sense][j] or {"case": "unloaded"}
+            case = record.get("case", "unloaded")
+            md, ml = float(dead[j]), float(combined[j] - dead[j])
+            d = float(raw[j])
+            if abs(d) > max(1e-12, 1e-9 * scale_of[j]):
+                alpha_d = md / d
+            else:
+                alpha_d = uniform
+            kj = 1.0 if case == "pedestrian" else float(k[j])
+            fj = float(ft[j])
+            lr = 0.0
+            if case == "lane":
+                lr = float(lane[sense][j])
+            elif case == "hl93_two_trucks" and two is not None:
+                lr = float(two[j])
+            if case == "unloaded":
+                live = 0.0
+            elif abs(alpha_l * fj) < 1e-12:
+                live = lr = None
+            else:
+                before = ml / (alpha_l * fj)
+                if case == "pedestrian":
+                    lr = before
+                axles = before - lr
+                if abs(kj) > 1e-12:
+                    live = axles / kj + lr
+                elif not record.get("axles"):
+                    live = lr
+                else:
+                    live = None  # k = 0: the raw axle effect is not recoverable
+            out.append(
+                {
+                    "D": d,
+                    "L": live,
+                    "Lr": lr,
+                    "alpha_d": alpha_d,
+                    "alpha_l": alpha_l,
+                    "k": kj,
+                    "FT": fj,
+                    "Md": md,
+                    "Ml": ml,
+                    "total": float(combined[j]),
+                    "case": case,
+                    "axles": record.get("axles") or [],
+                    "dla": None if case == "unloaded" else record.get("factor"),
+                }
+            )
+        rows[sense] = out
+    rows["fs"] = dead_scale(model, basis) is not None
+    return rows
+
+
+def calc_values(item, fr):
+    name = CASE_NAMES.get(item["case"], (item["case"], item["case"]))[0 if fr else 1]
+    if item["case"] in ("truck", "lane", "hl93_two_trucks") and item["axles"]:
+        name += " " + "–".join(map(str, item["axles"]))
+    return [
+        item["D"],
+        item["L"],
+        item["Lr"],
+        item["alpha_d"],
+        item["alpha_l"],
+        item["k"],
+        item["FT"],
+        item["Md"],
+        item["Ml"],
+        item["total"],
+        name,
+        item["dla"],
+    ]
+
+
+def calculation_sheets(wb, result, language):
+    """One sheet per effect: raw D and L, factors, Md, Ml and Md + Ml."""
+    fr = language == "fr"
+    rows = decomposition(result)
+    nx = len(result["x"])
+    index = {
+        (round(x, 9), side): i
+        for i, (x, side) in enumerate(zip(result["x"], result["sides"]))
+    }
+    sheets = {}
+    for key, block, symbol, unit_fr, unit_en, name_fr, name_en in CALC_EFFECTS:
+        if key == "R":
+            continue
+        sheet = wb.create_sheet(name_fr if fr else name_en)
+        sheet.append(
+            calc_headers(
+                symbol,
+                unit_fr if fr else unit_en,
+                fr,
+                HEADERS[language][:5],
+                rows["fs"] and key == "V",
+            )
+        )
+        for station in result["table"]:
+            i = index[(round(station["x"], 9), station["side"])]
+            side = station["side"]
+            if fr:
+                side = {"left": "gauche", "right": "droite"}[side]
+            place = [
+                station["span"],
+                station["station"],
+                station["x"],
+                station["local_x"],
+                side,
+            ]
+            for sense in ("min", "max"):
+                sheet.append(
+                    place + [sense] + calc_values(rows[sense][block * nx + i], fr)
+                )
+        sheets[key] = sheet
+    return rows, sheets
+
+
+def reaction_calculation_sheet(wb, result, language, rows):
+    fr = language == "fr"
+    _, block, symbol, unit_fr, unit_en, name_fr, name_en = CALC_EFFECTS[3]
+    sheet = wb.create_sheet(name_fr if fr else name_en)
+    place = ["Appui" if fr else "Support", "x (m)"]
+    sheet.append(
+        calc_headers(symbol, unit_fr if fr else unit_en, fr, place, rows["fs"])
+    )
+    nx = len(result["x"])
+    for i, r in enumerate(result["reactions"]):
+        for sense in ("min", "max"):
+            sheet.append(
+                [r["support"], r["x"], sense] + calc_values(rows[sense][3 * nx + i], fr)
+            )
+    return sheet
+
+
 def excel_bytes(result, language="en", model=None, info=None):
     from .models import Model
-    from .modal import analyse_modal
 
     model = model or Model.model_validate(result["model"])
     thermal = result.get("kind") == "thermal"
@@ -328,6 +600,9 @@ def excel_bytes(result, language="en", model=None, info=None):
     ws.append((THERMAL_HEADERS if single else HEADERS)[language])
     for row in (thermal_rows if single else rows)(result, language):
         ws.append(row)
+    calc = {}
+    if not single:
+        decomposed, calc = calculation_sheets(wb, result, language)
     rx = wb.create_sheet("Réactions" if language == "fr" else "Reactions")
     rx.append(
         [
@@ -387,6 +662,7 @@ def excel_bytes(result, language="en", model=None, info=None):
                     extra += [""] * (1 if single else 2) + ["split"]
                 rx.append([f"{r['support']} {name}", r["x"], *extra])
     if not single:
+        calc["R"] = reaction_calculation_sheet(wb, result, language, decomposed)
         cases = wb.create_sheet(
             "Cas déterminants" if language == "fr" else "Governing cases"
         )
@@ -429,7 +705,14 @@ def excel_bytes(result, language="en", model=None, info=None):
                             ),
                             case["factor"],
                             result["model"]["live"].get("factor", 1),
-                            result["model"]["live"].get("axle_factor", 1),
+                            (
+                                # v1.05: per-span axle factor, by station.
+                                result["model"]["live"]["axle_factors"][
+                                    result["span_ids"][i]
+                                ]
+                                if result["model"]["live"].get("axle_per_span")
+                                else result["model"]["live"].get("axle_factor", 1)
+                            ),
                             case["position"],
                             case["direction"],
                             case.get("reduction", 1.0),
@@ -448,66 +731,6 @@ def excel_bytes(result, language="en", model=None, info=None):
             ws.cell(1, column, f"Δ{key} ({unit})")
             for row, station in enumerate(result["table"], 2):
                 ws.cell(row, column, station[f"{key}_max"] - station[f"{key}_min"])
-    modes = wb.create_sheet("Modes")
-    modes.append(
-        [
-            "Mode",
-            "f (Hz)",
-            "T (s)",
-            "ω (rad/s)",
-            "Masse modale" if language == "fr" else "Modal mass",
-            "Cumul" if language == "fr" else "Cumulative",
-            "Symétrie" if language == "fr" else "Symmetry",
-        ]
-    )
-    try:
-        modal = analyse_modal(model)
-    except ValueError as error:
-        if str(error) != "modal.no_mass":
-            raise
-        modal = None
-        modes.append(
-            [
-                "Aucune masse : modes indisponibles."
-                if language == "fr"
-                else "No mass: modes unavailable."
-            ]
-        )
-    if modal:
-        cumulative = 0.0
-        for mode in modal["modes"]:
-            cumulative += mode["mass_ratio"]
-            modes.append(
-                [
-                    mode["n"],
-                    mode["f"],
-                    mode["T"],
-                    mode["omega"],
-                    mode["mass_ratio"],
-                    cumulative,
-                    mode["symmetry"],
-                ]
-            )
-        shapes = wb.create_sheet(
-            "Formes modales" if language == "fr" else "Mode shapes"
-        )
-        shapes.append(
-            ["x (m)"] + [f"Mode {m['n']} (|φ|max = 1)" for m in modal["modes"]]
-        )
-        for i, x in enumerate(modal["x"]):
-            shapes.append([x] + [shape[i] for shape in modal["shapes"]])
-        chart = ScatterChart()
-        chart.title = "Formes modales" if language == "fr" else "Mode shapes"
-        chart.x_axis.title, chart.y_axis.title = "x (m)", "φ (|φ|max = 1)"
-        chart.width, chart.height = 24, 12
-        for column in range(2, min(shapes.max_column, 7) + 1):
-            series = Series(
-                Reference(shapes, min_col=column, min_row=2, max_row=shapes.max_row),
-                Reference(shapes, min_col=1, min_row=2, max_row=shapes.max_row),
-                title=f"Mode {column-1}",
-            )
-            chart.series.append(series)
-        shapes.add_chart(chart, "O2")
     if model.distribution.enabled:
         distribution_sheet(wb, model, language)
     meta = wb.create_sheet("Modèle" if language == "fr" else "Model")
@@ -572,12 +795,28 @@ def excel_bytes(result, language="en", model=None, info=None):
             if vehicle in ("Cooper", "Maintenance")
             else "User selection / Choix utilisateur"
         )
+        live = result["model"]["live"]
+        if (
+            live.get("speed_control")
+            and live.get("dynamic")
+            and vehicle not in ("Cooper", "Maintenance")
+        ):
+            # v1.05: S6-25 14.9.3 controlled speed.
+            speed = {"le10": 0.30, "le25": 0.50, "le40": 0.75, "gt40": 1.00}
+            dynamic_reference += f" · S6-25 14.9.3 × {speed[live['speed']]:.2f}"
         meta.append(["Dynamic allowance / CMD", dynamic_reference])
         meta.append(
             [
                 "Live factors / Facteurs de surcharge",
                 f"load/charge = {result['model']['live'].get('factor', 1)}; "
-                f"axle/essieu = {result['model']['live'].get('axle_factor', 1)}",
+                "axle/essieu = "
+                + (
+                    ", ".join(
+                        f"T{k + 1} {f:g}" for k, f in enumerate(live["axle_factors"])
+                    )
+                    if live.get("axle_per_span")
+                    else f"{live.get('axle_factor', 1)}"
+                ),
             ]
         )
         meta.append(
@@ -640,6 +879,19 @@ def excel_bytes(result, language="en", model=None, info=None):
                 "Code dynamic/lane factors and the user load/axle factors are applied separately.",
             ]
         )
+        meta.append(
+            [
+                "Calculation sheets / Feuilles de calcul",
+                "D and L raw (unfactored; L includes the dynamic allowance and the "
+                "lane fractions), then αD, αL, k, FT, then Md = αD·D, "
+                "Ml = αL·FT·[k·(L − Lr) + Lr] and Md + Ml (= Stations). k and the "
+                "DLA act on the axles only, never on the distributed load Lr. / "
+                "D et L bruts (non pondérés; L inclut le CMD et les fractions de "
+                "voie), puis αD, αL, k, FT, puis Md, Ml et Md + Ml (= Stations). "
+                "k et le CMD ne s’appliquent qu’aux essieux, jamais à la charge "
+                "répartie Lr.",
+            ]
+        )
         extent = result["model"]["live"].get("lane_extent", "spans")
         meta.append(
             [
@@ -697,9 +949,9 @@ def excel_bytes(result, language="en", model=None, info=None):
             meta.append(
                 [
                     "MTQ automatic fraction / Fraction MTQ automatique",
-                    "CL-750-QC lane case, MTQ A2023-05: axles at 63 % for M+ outside the M− zones of the "
-                    "supports, V, single span and reactions without deck continuity; 80 % for M−, M+ in the "
-                    "M− zones, reactions at continuous piers and deflections.",
+                    "CL-750-QC lane case, MTQ A2023-05: axles at 63 % for M+ at every station, V, single span "
+                    "and reactions without deck continuity; 80 % for M−, reactions at continuous piers and "
+                    "deflections.",
                 ]
             )
         if vehicle in ("HL93Truck", "HL93Tandem") and model.live.two_trucks:
@@ -720,17 +972,15 @@ def excel_bytes(result, language="en", model=None, info=None):
     meta.append(["PyCBA", result["meta"]["pycba"]])
     if not thermal:
         meta.append(["Travel step / Pas (m)", result["meta"]["travel_step"]])
-    meta.append(["Masse / Mass", model.modal.mass_source])
-    if modal:
-        meta.append(["Masse totale / Total mass (t)", modal["mass"]["total_t"]])
-        meta.append(["Masse moyenne / Mean mass (t/m)", modal["mass"]["mean_t_per_m"]])
     meta.append(["Model JSON", json.dumps(model.model_dump(), ensure_ascii=False)])
     for index, sheet in enumerate(wb):
         sheet.freeze_panes = (
             "D2"
             if sheet is ws
-            else "B2"
-            if sheet.title in ("Mode shapes", "Formes modales")
+            else "D2"
+            if sheet is calc.get("R")
+            else "G2"
+            if sheet in calc.values()
             else "A2"
         )
         sheet.sheet_properties.pageSetUpPr.fitToPage = True
@@ -739,8 +989,10 @@ def excel_bytes(result, language="en", model=None, info=None):
         sheet.page_setup.fitToWidth = 1
         sheet.page_setup.fitToHeight = 0
         sheet.print_title_rows = "1:1"
-        sheet.sheet_properties.tabColor = "008378" if sheet is modes else "102D41"
-        if sheet is not meta and sheet.max_row > 1 and (sheet is not modes or modal):
+        sheet.sheet_properties.tabColor = (
+            "008378" if sheet in calc.values() else "102D41"
+        )
+        if sheet is not meta and sheet.max_row > 1:
             table = Table(displayName=f"QBTable{index+1}", ref=sheet.dimensions)
             table.tableStyleInfo = TableStyleInfo(
                 name="TableStyleMedium2", showRowStripes=True
@@ -770,7 +1022,6 @@ def excel_bytes(result, language="en", model=None, info=None):
                 if isinstance(cell.value, (float, int)):
                     cell.number_format = "#,##0.000"
                     if header in (
-                        "Mode",
                         "Span",
                         "Travée",
                         "Station",
@@ -780,8 +1031,6 @@ def excel_bytes(result, language="en", model=None, info=None):
                         cell.number_format = "0"
                     elif "(kN" in header or header.startswith("Δ"):
                         cell.number_format = "#,##0.00"
-                    if sheet is modes and cell.column in (5, 6):
-                        cell.number_format = "0.0%"
                 if isinstance(cell.value, str) and cell.value.startswith(
                     ("=", "+", "-", "@")
                 ):

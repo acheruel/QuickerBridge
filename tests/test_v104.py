@@ -109,7 +109,7 @@ def test_bad_overrides_are_rejected(override):
 
 
 def test_schema_18_and_older_projects_open_unchanged():
-    assert SCHEMA_VERSION == 18
+    assert SCHEMA_VERSION >= 18  # 19 in v1.05
     path = ROOT / "examples" / "example-integral-steel.quickerbridge.json"
     raw = json.loads(path.read_text(encoding="utf-8"))
     raw["schema_version"] = 17

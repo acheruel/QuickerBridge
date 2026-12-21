@@ -281,7 +281,15 @@ class LiveLoad(InputModel):
     road_class: Literal["A", "B", "CD"] = "A"
     factor: float = Field(default=1, ge=0, le=1000)
     axle_factor: float = Field(default=1, ge=0, le=1000)
+    # v1.05: one manual axle factor per span (applied station by station,
+    # like the FT zones). Off: ``axle_factor`` on every span.
+    axle_per_span: bool = False
+    axle_factors: list[float] = Field(default_factory=list, max_length=7)
     dynamic: bool = True
+    # v1.05: S6-25 14.9.3, permit vehicle at a controlled speed: the dynamic
+    # load allowance is multiplied by 0.30, 0.50, 0.75 or 1.00 (km/h ranges).
+    speed_control: bool = False
+    speed: Literal["le10", "le25", "le40", "gt40"] = "le10"
     two_trucks: bool = False  # HL-93 supplementary 90% negative-moment/pier case
     # v0.9.7: the vehicle always travels in both directions. Older projects
     # may still hold "forward"/"reverse"; they are read as "both".
@@ -306,6 +314,12 @@ class LiveLoad(InputModel):
         # v0.9.98: Section 14 evaluation levels for the CL-625 only.
         if self.vehicle != "CL625":
             self.evaluation = "design"
+        return self
+
+    @model_validator(mode="after")
+    def axle_factor_range(self):
+        if any(not 0 <= f <= 1000 for f in self.axle_factors):
+            raise ValueError("live.axle_factors")
         return self
 
     @model_validator(mode="after")
@@ -467,6 +481,10 @@ class Resistance(InputModel):
     # live load only, or both (as analysed). ``enabled`` (Mr/Vr drawn on the
     # main diagrams in v0.9.98) is kept for old files and no longer used.
     effects: Literal["both", "dead", "live"] = "both"
+    # v1.05: ω2 of 10.10.2.3 computed at each station from the factored
+    # moments of its unbraced segment (segments of length L from the start of
+    # each span); off: ω2 = 1 as before.
+    omega2_auto: bool = False
 
     @model_validator(mode="before")
     @classmethod
@@ -538,6 +556,16 @@ class Model(InputModel):
     subdivisions: int = Field(default=10, ge=2, le=100)
     # Legacy (<= 0.9.99): the mesh is now chosen from the geometry (engine.mesh).
     precision: Literal["auto", "standard", "fine"] = "auto"
+
+    @model_validator(mode="after")
+    def axle_factor_spans(self):
+        # v1.05: one axle factor per span when that option is on; missing
+        # spans take the single value, extra entries are dropped.
+        live, n = self.live, len(self.spans)
+        if live.axle_per_span and len(live.axle_factors) != n:
+            values = list(live.axle_factors[:n])
+            live.axle_factors = values + [live.axle_factor] * (n - len(values))
+        return self
 
     @model_validator(mode="after")
     def consistency(self):

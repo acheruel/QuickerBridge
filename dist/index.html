@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>QuickerBridge · Continuous beam analysis</title>
-  <meta name="description" content="Local continuous bridge beam analysis powered by PyCBA.">
-  <meta property="og:title" content="QuickerBridge · Continuous bridge beam analysis"><meta property="og:description" content="Envelopes, influence lines and integral abutments for continuous bridge girders, computed in your browser with PyCBA."><meta name="theme-color" content="#102d41">
+  <meta name="description" content="Continuous bridge girder analysis: moving-load envelopes, influence lines, CSA S6-25.">
+  <meta property="og:title" content="QuickerBridge · Continuous bridge beam analysis"><meta property="og:description" content="Moving-load envelopes, influence lines and CSA S6-25 checks for continuous bridge girders."><meta name="theme-color" content="#102d41">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23102d41'/%3E%3Ctext x='12' y='47' font-size='48' fill='%2356e0bb' font-family='sans-serif'%3EQ%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="./css/base.css">
   <link rel="stylesheet" href="./css/components.css">
@@ -46,7 +46,6 @@
       <linearGradient id="sp-hog" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#f3b561" stop-opacity=".05"/><stop offset="1" stop-color="#f3b561" stop-opacity=".45"/></linearGradient>
       <linearGradient id="sp-fade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".12" stop-color="#fff"/><stop offset=".88" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
       <mask id="sp-grid-mask"><rect width="1000" height="600" fill="url(#sp-fade)"/></mask>
-      <filter id="sp-glow" x="-20%" y="-50%" width="140%" height="200%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
       <marker id="sp-arrow" markerWidth="7" markerHeight="7" refX="5" refY="3.5" orient="auto"><path d="M0 0L7 3.5L0 7Z" fill="#ffc978"/></marker>
     </defs>
     <rect width="1000" height="600" fill="url(#sp-bg)"/>
@@ -56,14 +55,13 @@
       <line id="sp-axis" x1="100" x2="900" y1="430" y2="430" stroke="#4f7d92" stroke-width="1" stroke-dasharray="3 4"/>
       <path id="sp-live-sag" fill="url(#sp-sag)"/>
       <path id="sp-live-hog" fill="url(#sp-hog)"/>
-      <path id="sp-env-max" fill="none" stroke="#56e0bb" stroke-width="2.2" filter="url(#sp-glow)"/>
-      <path id="sp-env-min" fill="none" stroke="#f3b561" stroke-width="2.2" filter="url(#sp-glow)"/>
+      <path id="sp-env-max" fill="none" stroke="#56e0bb" stroke-width="2.2"/>
+      <path id="sp-env-min" fill="none" stroke="#f3b561" stroke-width="2.2"/>
       <path id="sp-live" fill="none" stroke="#e8fff8" stroke-width="1.2" stroke-opacity=".8"/>
       <text id="sp-mlabel" x="92" y="434" text-anchor="end" class="sp-small">M</text>
     </g>
     <g id="sp-supports"></g>
-    <path id="sp-beam-shadow" fill="none" stroke="#56e0bb" stroke-opacity=".18" stroke-width="16" stroke-linecap="round"/>
-    <path id="sp-beam" fill="none" stroke="url(#sp-beam)" stroke-width="7" stroke-linecap="round" filter="url(#sp-glow)"/>
+    <path id="sp-beam" fill="none" stroke="url(#sp-beam)" stroke-width="7" stroke-linecap="round"/>
     <g id="sp-truck" opacity="0"></g>
     <g id="sp-brand" opacity="0">
       <text x="500" y="112" text-anchor="middle" class="sp-word"><tspan fill="#ffffff">Quicker</tspan><tspan fill="#56e0bb">Bridge</tspan></text>
@@ -71,7 +69,7 @@
     </g>
     <g id="sp-progress">
       <rect x="360" y="524" width="280" height="3" rx="1.5" fill="#1d4458"/>
-      <rect id="sp-bar" x="360" y="524" width="0" height="3" rx="1.5" fill="#56e0bb" filter="url(#sp-glow)"/>
+      <rect id="sp-bar" x="360" y="524" width="0" height="3" rx="1.5" fill="#56e0bb"/>
       <text id="sp-stage" x="500" y="552" text-anchor="middle" class="sp-small"></text>
       <text id="sp-version" x="500" y="574" text-anchor="middle" class="sp-small sp-dim"></text>
     </g>
@@ -87,8 +85,8 @@
   "use strict";
   var root=document.getElementById('qb-splash');if(!root)return;
   var lang='fr';try{var saved=localStorage.getItem('qb-language-v095');if(saved==='en'||saved==='fr'){lang=saved;}else{var ls=(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||'']);for(var i=0;i<ls.length;i++){var l=String(ls[i]).toLowerCase().slice(0,2);if(l==='fr'||l==='en'){lang=l;break;}}}}catch(e){}
-  var T={fr:{tag:'Analyse de ponts à poutres · PyCBA',stages:{'Python / WebAssembly':'Démarrage de Python · WebAssembly','NumPy · PyCBA':'Chargement NumPy · PyCBA','Excel':'Module Excel','QuickerBridge':'Moteur QuickerBridge',engine:'Calcul des lignes d’influence',done:'Prêt'},start:'Préparation du modèle',retry:'Téléchargement échoué · nouvel essai',attempt:'essai',failed:'Échec du chargement du moteur',close:'Fermer'},
-         en:{tag:'Bridge girder analysis · PyCBA',stages:{'Python / WebAssembly':'Starting Python · WebAssembly','NumPy · PyCBA':'Loading NumPy · PyCBA','Excel':'Excel module','QuickerBridge':'QuickerBridge engine',engine:'Computing influence lines',done:'Ready'},start:'Preparing the model',retry:'Download failed · retrying',attempt:'attempt',failed:'Engine download failed',close:'Close'}}[lang];
+  var T={fr:{tag:'Analyse de ponts à poutres',stages:{'Python / WebAssembly':'Chargement du moteur de calcul','NumPy · PyCBA':'Chargement des bibliothèques de calcul','Excel':'Chargement du module Excel','QuickerBridge':'Préparation du moteur de calcul',engine:'Calcul des lignes d’influence',done:'Prêt'},start:'Préparation du modèle',retry:'Téléchargement échoué · nouvel essai',attempt:'essai',failed:'Échec du chargement du moteur',close:'Fermer'},
+         en:{tag:'Bridge girder analysis',stages:{'Python / WebAssembly':'Loading the calculation engine','NumPy · PyCBA':'Loading the calculation libraries','Excel':'Loading the Excel module','QuickerBridge':'Preparing the calculation engine',engine:'Computing influence lines',done:'Ready'},start:'Preparing the model',retry:'Download failed · retrying',attempt:'attempt',failed:'Engine download failed',close:'Close'}}[lang];
   var $=function(id){return document.getElementById(id);};
   var meta=window.QB_META||{};
   $('sp-tagline').textContent=T.tag;$('sp-stage').textContent=T.start;
@@ -158,8 +156,8 @@
     var reach=loop>0||t>INTRO?Infinity:front;
     while(passIndex<pass.length&&pass[passIndex][0]<=reach){var Mq=pass[passIndex][1];for(var i=0;i<=N;i++){if(Mq[i]>envHi[i])envHi[i]=Mq[i];if(Mq[i]<envLo[i])envLo[i]=Mq[i];}passIndex++;}
     var beam=path(res.D,Y,-dScale),clip=X0+draw*(X1-X0);
-    $('sp-beam').setAttribute('d',beam);$('sp-beam-shadow').setAttribute('d',beam);
-    $('sp-beam').setAttribute('stroke-dasharray',(clip-X0)+' 2000');$('sp-beam-shadow').setAttribute('stroke-dasharray',(clip-X0)+' 2000');
+    $('sp-beam').setAttribute('d',beam);
+    $('sp-beam').setAttribute('stroke-dasharray',(clip-X0)+' 2000');
     $('sp-live-sag').setAttribute('d',area(res.M,430,mScale,function(v){return v>0;}));
     $('sp-live-hog').setAttribute('d',area(res.M,430,mScale,function(v){return v<0;}));
     $('sp-live').setAttribute('d',onDeck?path(res.M,430,mScale):'');
@@ -168,7 +166,7 @@
     axles.forEach(function(g,i){var p=front-OFF[i],x=X0+p*S,j=Math.max(0,Math.min(N,Math.round(p/LEN*N)));g.setAttribute('transform','translate('+x.toFixed(1)+' '+(Y-5-res.D[j]*dScale).toFixed(1)+')');g.setAttribute('opacity',p>=0&&p<=LEN?1:0);});
     var mid=Math.max(0,Math.min(N,Math.round((front-OFF[4]/2)/LEN*N)));
     bodyG.setAttribute('transform','translate('+(X0+front*S).toFixed(1)+' '+(Y-res.D[mid]*dScale).toFixed(1)+')');
-    // 3.1-4.2 s: the envelope glows, the brand appears.
+    // 3.1-4.2 s: the brand appears.
     var b=ease((t-2050)/750);$('sp-brand').setAttribute('opacity',b.toFixed(3));$('sp-brand').setAttribute('transform','translate(0 '+(10*(1-b)).toFixed(2)+')');
     root.style.setProperty('--sp-letter',(0.35*(1-b)).toFixed(3)+'em');
     // Progress: creep towards the next milestone so the bar never stalls.
@@ -178,8 +176,6 @@
   }
   var MILESTONE={'Python / WebAssembly':.18,'NumPy · PyCBA':.5,'Excel':.7,'QuickerBridge':.82,engine:.92};
   function finish(){finished=true;target=progress=1;$('sp-bar').setAttribute('width',280);$('sp-stage').textContent=T.stages.done;
-    // v0.9.5: the workspace panels arrive one after the other as the intro fades.
-    document.body.classList.add('qb-reveal');setTimeout(function(){document.body.classList.remove('qb-reveal');},2800);
     root.classList.add('sp-out');setTimeout(function(){cancelAnimationFrame(raf);root.remove();},650);}
   var failed=false;
   window.QBSplash={
@@ -204,7 +200,7 @@
 
   <header class="topbar">
     <div class="brand"><span class="brand-mark">Q<span>↗</span></span><div>Quicker<span>Bridge</span></div></div>
-    <p class="warning top-warning" role="note"><span class="warning-symbol" aria-hidden="true">!</span><span data-i18n="warning">Indicative preliminary values only — not a substitute for detailed design.</span></p>
+    <p class="warning top-warning" role="note"><span class="warning-symbol" aria-hidden="true">!</span><span data-i18n="warning">Indicative preliminary values only; not a substitute for detailed design.</span></p>
     <div class="header-right"><div class="release-info"><b id="release-version"></b><small id="release-date"></small></div><button id="method-open" class="method-open" type="button" data-i18n="methodOpen">Method and assumptions</button><div class="language" role="group" aria-label="Language / Langue"><button id="en">EN</button><button id="fr" class="selected">FR</button></div><a class="github-link" href="https://github.com/acheruel/QuickerBridge" target="_blank" rel="noopener noreferrer" title="GitHub · acheruel/QuickerBridge" aria-label="GitHub · acheruel/QuickerBridge"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a></div>
   </header>
   <main class="workspace">
@@ -248,6 +244,6 @@
 
 
 <dialog id="replace-dialog"><form method="dialog"><h2 data-i18n="unsavedTitle">Unsaved changes</h2><p data-i18n="unsavedBody">Save the current project before opening the selected file?</p><div class="dialog-actions"><button value="cancel" data-i18n="cancel">Cancel</button><button value="discard" data-i18n="discard">Discard</button><button value="save" class="primary" data-i18n="saveThenOpen">Save then open</button></div></form></dialog>
-<dialog id="method-dialog" class="section-dialog method-dialog"><div class="sp-head"><span class="axle-badge">i</span><div><b data-i18n="methodOpen">Method and assumptions</b><small data-i18n="methodSub">How QuickerBridge calculates</small></div><button class="icon-button sp-close" data-method-close title="Fermer" aria-label="Fermer">×</button></div><div id="method-view" class="method-dialog-body"></div></dialog>
+<dialog id="method-dialog" class="section-dialog method-dialog"><div class="sp-head"><div><b data-i18n="methodOpen">Method and assumptions</b></div><button class="icon-button sp-close" data-method-close title="Fermer" aria-label="Fermer">×</button></div><div id="method-view" class="method-dialog-body"></div></dialog>
 </body>
 </html>
