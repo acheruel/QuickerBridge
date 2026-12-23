@@ -1067,6 +1067,7 @@ def structure_key(model):
         "distribution",
         "pedestrian",
         "resistance",
+        "drawn_sections",  # section designer, display only (v1.06)
         "precision",  # legacy setting, no longer used (v1.0)
     ):
         data.pop(key, None)

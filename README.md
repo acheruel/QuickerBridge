@@ -8,7 +8,7 @@ lines, vibration modes and the CSA S6-25 truck load fraction FT, for girders of 
 
 ![QuickerBridge, envelopes of a two-span steel girder under CL-750-QC](docs/screenshots/envelopes.png)
 
-*Version 1.05 · 2026-12-19 · Anthony Chéruel · [Version history](CHANGELOG.md)*
+*Version 1.06 · 2026-12-23 · Anthony Chéruel · [Version history](CHANGELOG.md)*
 
 ## Scope
 
@@ -18,10 +18,14 @@ lines, vibration modes and the CSA S6-25 truck load fraction FT, for girders of 
 - **Structure:** pinned, roller, integral (fixed) or spring supports, simple spans, split
   piers, deck cut; steel plate girders, NEBT precast girders or direct EI, composite
   inertia, non-prismatic haunches.
+- **Section designer:** any drawn cross-section (plates, angles, profiles, polygons,
+  holes, several materials): A, I, S, Z, J, Cw, centroid, shear centre, shear areas, β.
 - **Results:** V, M, deflection, reactions and EI diagrams, influence lines, vibration
   modes, imposed deformations, staged stresses, steel resistance (S6-25 Section 10),
   S6-25 FT (slab on girders, slabs, steel grid, aluminum and wood decks), Excel workbook
   (FR/EN), `.quickerbridge.json` projects and comparison of two projects.
+
+![Section designer: web plate and four angles](docs/screenshots/section-designer.png)
 
 ## Use
 
@@ -41,4 +45,6 @@ Development: [README_DEVELOPER.md](README_DEVELOPER.md)
 
 The beam solver is [PyCBA](https://github.com/ccaprani/pycba) by Colin Caprani
 (AGPL-3.0-or-later), included with local changes, running on
-[Pyodide](https://pyodide.org). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[Pyodide](https://pyodide.org). The section designer follows the theory of
+[sectionproperties](https://github.com/robbievanleeuwen/section-properties) by Robbie van
+Leeuwen (MIT). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

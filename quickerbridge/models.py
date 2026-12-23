@@ -1,6 +1,6 @@
 """Validated, unit-explicit inputs shared by analysis and exports."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -528,6 +528,50 @@ class ModalSettings(InputModel):
     modes: int = Field(default=6, ge=1, le=12)
 
 
+class DrawnPart(InputModel):
+    """One part of a drawn section (v1.06), in mm: a parametric shape
+    (``dims``, see dist/designer-geometry.js) or a polygon (``points``)."""
+
+    type: Literal[
+        "rect",
+        "circle",
+        "tube",
+        "isection",
+        "tee",
+        "channel",
+        "angle",
+        "box",
+        "riveted",
+        "polygon",
+    ]
+    x: float = Field(default=0, ge=-1e5, le=1e5)  # reference point
+    y: float = Field(default=0, ge=-1e5, le=1e5)
+    rotation: float = Field(default=0, ge=-360, le=360)  # degrees
+    mirror: bool = False
+    void: bool = False  # hole in the parts behind it
+    dims: dict[str, Annotated[float, Field(ge=0, le=1e5)]] = Field(
+        default_factory=dict, max_length=12
+    )
+    points: list[
+        tuple[
+            Annotated[float, Field(ge=-1e5, le=1e5)],
+            Annotated[float, Field(ge=-1e5, le=1e5)],
+        ]
+    ] = Field(default_factory=list, max_length=400)
+    material: Literal["steel", "concrete", "aluminium", "custom"] = "steel"
+    E: float = Field(default=200_000, gt=0, le=1e6)  # MPa
+    nu: float = Field(default=0.3, ge=0, lt=0.5)
+    gamma: float = Field(default=77, ge=0, le=300)  # kN/m³
+
+
+class DrawnSection(InputModel):
+    """Section of the section designer, saved with the project. It never
+    changes the analysis of the bridge."""
+
+    name: str = Field(default="Section", max_length=60)
+    parts: list[DrawnPart] = Field(default_factory=list, max_length=60)
+
+
 class Model(InputModel):
     spans: list[Span] = Field(
         default_factory=lambda: [Span(), Span()], min_length=1, max_length=7
@@ -552,6 +596,7 @@ class Model(InputModel):
     resistance: Resistance = Field(default_factory=Resistance)
     joint: DeckJoint = Field(default_factory=DeckJoint)
     distribution: Distribution = Field(default_factory=Distribution)
+    drawn_sections: list[DrawnSection] = Field(default_factory=list, max_length=20)
     load_mode: Literal["dead", "live", "both", "thermal"] = "both"
     subdivisions: int = Field(default=10, ge=2, le=100)
     # Legacy (<= 0.9.99): the mesh is now chosen from the geometry (engine.mesh).

@@ -1,1 +1,1 @@
-window.QB_META={"version": "1.05", "date": "2026-12-19", "author": "Anthony Chéruel", "schema": 19};
+window.QB_META={"version": "1.06", "date": "2026-12-23", "author": "Anthony Chéruel", "schema": 20};

@@ -1,5 +1,32 @@
 # QuickerBridge — version history
 
+## What's new in 1.06
+
+- **Section designer.** The new "Section designer" button at the top of the Sections tab
+  opens a window where any cross-section can be drawn: plates, angles, I-girders, channels,
+  tees, boxes, circles, tubes and polygons, on a grid with snapping, or by typed dimensions
+  and pasted coordinates. Parts can be moved, rotated, mirrored, stacked, split into plates
+  and angles, turned into polygons or used as holes; undo and redo are available.
+- **Ready-made examples:** symmetric I, monosymmetric I, web plate with four angles (the
+  angles stand 12 mm beyond the plate, top and bottom, editable), I-girder with a concrete
+  slab, box, channel, angle, tee and round tube.
+- **Results at each change:** area, weight, perimeter, centroid, Ix, Iy, Ixy, principal axes,
+  elastic and plastic moduli, radii of gyration, J, Cw, shear centre, shear areas and
+  monosymmetry constants β. Sections of several materials are transformed to the stiffest
+  one. A built-up section also gives J with the parts not connected (lower bound). The table
+  can be copied to Excel.
+- **To the bridge:** "Add to the bridge sections" creates a section of the model with the E
+  and Ix of the drawing. The drawings are saved in the project; they never change the
+  analysis by themselves.
+- **Method:** finite elements on the cross-section, following the published theory of
+  [sectionproperties](https://github.com/robbievanleeuwen/section-properties) (Robbie van
+  Leeuwen, MIT). That package needs compiled libraries that do not run in the browser, so
+  its formulation is rewritten here with NumPy alone and checked against it (see
+  VALIDATION.md).
+- **Tests sorted out:** 420 → 259 for the existing features, grouped by subject instead of by
+  version, with the same branch coverage; 19 new tests for the section designer.
+- Project schema 20 (`drawn_sections`). Older projects open with identical results.
+
 ## What's new in 1.05
 
 - **Axle factor per span.** The manual axle factor moves to the "Axle factor" group of the

@@ -34,6 +34,7 @@ STYLES = (
     "css/refinements.css",
     "css/resistance.css",
     "css/layout.css",
+    "css/designer.css",
 )
 APP_SCRIPTS = (
     "js/i18n.js",
@@ -48,7 +49,15 @@ APP_SCRIPTS = (
     "js/boot.js",
     "js/extensions.js",
 )
-MODULES = ("modes.js", "comparison.js", "axle.js", "sections.js", "resistance.js")
+MODULES = (
+    "modes.js",
+    "comparison.js",
+    "axle.js",
+    "sections.js",
+    "resistance.js",
+    "designer-geometry.js",
+    "designer.js",
+)
 GENERATED = ("version.js", "default-result.js", "examples.js", "solver-bundle.js")
 SCRIPTS = GENERATED + ("browser-solver.js",) + APP_SCRIPTS + MODULES
 
@@ -108,6 +117,7 @@ def source_entries():
         "quickerbridge/*.py",
         "tests/*.py",
         "tests/bridgesketch/*.quickerbridge.json",  # v1.02: files of BridgeSketch 3D
+        "tests/section_designer/*.json",  # v1.06: sectionproperties values
         "examples/*.quickerbridge.json",
         "docs/screenshots/*",
         ".github/workflows/*.yml",

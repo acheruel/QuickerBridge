@@ -86,11 +86,15 @@ fichiers à chaque livraison, pas seulement le HTML.
 | `dist/resistance.js` | v0.9.99 : onglet « Résistance » (type par section, âme et déversement, D/C et note en bas); note de calcul flottante avec diagrammes V et M, Vr/Mr, choix permanentes / surcharge / les deux (`resistance.effects`), tableaux une valeur par ligne. v0.9.98 : ne calcul flottante avec ruban D/C |
 | `dist/sections.js` | v0.9.3bis : fenêtre « Propriétés de section », créée à la première ouverture |
 | `dist/axle.js` | v0.9 : carte FT (onglet Charges), vue « FT · S6-25 », application au facteur d’essieu ou de charge |
+| `quickerbridge/section_mesh.py` | v1.06 : maillage triangulaire d’une section dessinée (Delaunay contraint, raffinement de Ruppert, prédicats exacts en entiers), pièces superposées et vides; Python seul |
+| `quickerbridge/drawn_section.py` | v1.06 : propriétés d’une section dessinée par éléments finis (formulation de sectionproperties, Tri6, NumPy seul) : J, Cw, centre de torsion, aires de cisaillement, β, modules plastiques, sections multi-matériaux |
+| `dist/designer-geometry.js` | v1.06 : contours des pièces, exemples prêts, séparation en plaques et cornières; sans interface, lu aussi par les tests avec Node |
+| `dist/designer.js`, `dist/css/designer.css` | v1.06 : fenêtre « Section quelconque » (onglet Sections) : dessin, pièces, résultats, ajout aux sections du pont |
 | `quickerbridge/projects.py` | Schéma de projet et compatibilité |
 | `quickerbridge/presets.py` | v0.9.8 : exemples du menu « Exemples » (écrits par le build dans `dist/examples.js` et `examples/`) |
 | `quickerbridge/version.py` | Version, date, auteur |
 | `vendor/pycba/src/pycba/` | Solveur PyCBA et modifications locales |
-| `tests/` | Vérifications analytiques, régressions et mesures |
+| `tests/` | Vérifications classées par sujet : analyse, surcharges, FT, sections, résistance, thermique, modes, exports, projets, application, section dessinée |
 | `build_portable.py` | Génération des HTML, bundles et archives |
 
 Ne modifiez pas à la main `solver-bundle.js`, `examples.js`, `version.js` ou `QuickerBridge-v<version>-<date>.html`.
@@ -114,6 +118,13 @@ standard de Python; les dépendances scientifiques sont nécessaires aux tests.
 `--no-release` régénère le HTML et les assets sans créer les archives de livraison.
 Le dossier `release/` est remplacé par chaque build complet; archivez-y toute ancienne
 version à conserver avant de reconstruire.
+
+**Quand ajouter un test.** Un test reste s’il compare à une référence indépendante
+(formule fermée, feuille de calcul de l’auteur, tableau de la norme, PyCBA,
+sectionproperties), s’il reproduit un défaut réellement corrigé, s’il ouvre un ancien
+projet, ou s’il est le seul à vérifier une fonction. Ajoutez-le au fichier de son sujet,
+pas à un fichier par version. Le poids propre automatique est coupé par défaut dans
+les tests; le marqueur `@pytest.mark.self_weight` le garde.
 
 Dans la copie de travail personnelle réorganisée, depuis `ref/source/` :
 

@@ -15,20 +15,18 @@ if os.environ.get("QB_SCIPY_LITE"):
     _scipy_lite.install(force=True)
 
 
-# v0.8.6 adds the girder self-weight to the permanent loads by default. The
-# suites written before it check closed-form results of the user loads (and
-# modal masses) alone, so they run without the automatic self-weight. The
-# self-weight itself is verified in test_v086.py, which keeps the default.
+def pytest_configure(config):
+    config.addinivalue_line(
+        "markers", "self_weight: keep the automatic girder self-weight of the app"
+    )
+
+
+# The app adds the girder self-weight to the permanent loads by default. Most
+# tests check closed-form results of the entered loads (and modal masses)
+# alone: they run without it, unless they carry the self_weight marker.
 @pytest.fixture(autouse=True)
-def _user_loads_only_before_v086(request, monkeypatch):
-    # Suites from v0.9.4 on run with the default self-weight (audit 2026-10-01).
-    if request.module.__name__.rsplit(".", 1)[-1] in (
-        "test_v086",
-        "test_v094",
-        "test_v095",
-        "test_v096",
-        "test_v098",
-    ):
+def _entered_loads_only(request, monkeypatch):
+    if request.node.get_closest_marker("self_weight"):
         return
     import quickerbridge.loads as loads
     import quickerbridge.modal as modal
