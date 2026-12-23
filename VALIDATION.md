@@ -752,3 +752,24 @@ FT window opens on the right of the model panel.
 - Section properties: OK button; a slab edit of a composite-inertia section
   recalculates once on OK (300 mm slab: M 3.91 → 4.47, M− −2 101 → −2 017);
   OK without change does nothing. 313 native tests.
+
+## v1.06: section designer and test clean-up (verified 2026-12-23)
+
+- Section designer against sectionproperties 3.10.2 (about 6 300 Tri6 elements) on the
+  nine ready-made examples: A, Ix, Iy, J, Cw, shear centre, shear areas, β, Zx and Zy
+  within 0.1 % (`tests/test_drawn_section.py`). The composite example is compared with
+  one Poisson ratio for both materials, as sectionproperties uses a single one;
+  QuickerBridge weighs torsion and shear by the G of each material.
+- Closed forms: rectangle (Saint-Venant series), solid and hollow shafts, transformed
+  composite section by hand; the 1200 mm monosymmetric girder gives the same A, I and Zx
+  as the section properties window, J within 5 % and Cw within 1 % of its thin-wall
+  formulas.
+- 1 579 random drawings (overlaps, voids, slivers, rotated parts) mesh without failure;
+  area within 2.2e-5 of Shapely (development check, not in the suite).
+- Test clean-up: the files named after versions in the sections above are regrouped by
+  subject (`test_analysis.py`, `test_live_loads.py`, `test_distribution.py`,
+  `test_sections.py`, `test_resistance.py`, `test_thermal.py`, `test_modal.py`,
+  `test_exports.py`, `test_projects.py`, `test_application.py`). 420 cases become 259:
+  repeated checks of one behaviour, default values, text searched in the page source and
+  "unchanged since the last version" checks are removed; rows of one code table are one
+  test. Branch coverage of `quickerbridge/` measured before and after: nothing lost.

@@ -55,6 +55,11 @@ def dispatch(raw: str) -> str:
         from .section_props import section_properties
 
         value = section_properties(Section.model_validate(data["section"]))
+    elif action == "drawn_section":
+        # v1.06: section designer (outlines from the page, back to front).
+        from .drawn_section import outlines_properties
+
+        value = outlines_properties(data["outlines"])
     elif action == "resistance":
         # v0.9.98: Resistance tab, display only (loaded on first use): every
         # station of the analysis, or the calculation sheet at ``index``.

@@ -13,20 +13,21 @@ from scipy import integrate, interpolate, linalg  # noqa: E402
 rng = np.random.default_rng(7)
 
 
-@pytest.mark.parametrize("n", [2, 3, 4, 5, 49, 97])
-def test_cubic_spline_matches_scipy(n):
-    x = np.sort(rng.uniform(0, 30, n))
-    x[0], x[-1] = 0, 30
-    y = rng.normal(size=(n, 7))
-    q = np.linspace(-1, 31, 777)
-    ref = interpolate.CubicSpline(x, y, axis=0)(q)
-    np.testing.assert_allclose(
-        lite.CubicSpline(x, y, axis=0)(q), ref, rtol=1e-9, atol=1e-9
-    )
-    # 1-D data and scalar queries behave like SciPy too.
-    np.testing.assert_allclose(
-        lite.CubicSpline(x, y[:, 0])(12.3), interpolate.CubicSpline(x, y[:, 0])(12.3)
-    )
+def test_cubic_spline_matches_scipy():
+    for n in [2, 3, 4, 5, 49, 97]:
+        x = np.sort(rng.uniform(0, 30, n))
+        x[0], x[-1] = 0, 30
+        y = rng.normal(size=(n, 7))
+        q = np.linspace(-1, 31, 777)
+        ref = interpolate.CubicSpline(x, y, axis=0)(q)
+        np.testing.assert_allclose(
+            lite.CubicSpline(x, y, axis=0)(q), ref, rtol=1e-9, atol=1e-9
+        )
+        # 1-D data and scalar queries behave like SciPy too.
+        np.testing.assert_allclose(
+            lite.CubicSpline(x, y[:, 0])(12.3),
+            interpolate.CubicSpline(x, y[:, 0])(12.3),
+        )
 
 
 def test_cumulative_trapezoid_matches_scipy():
@@ -40,16 +41,16 @@ def test_cumulative_trapezoid_matches_scipy():
             )
 
 
-@pytest.mark.parametrize("n", [2, 3, 4, 11, 12, 101, 102])
-def test_simpson_matches_scipy(n):
-    x = np.sort(rng.uniform(0, 5, n))
-    y = rng.normal(size=(2, n))
-    np.testing.assert_allclose(
-        lite.simpson(y, x=x), integrate.simpson(y, x=x), rtol=1e-10
-    )
-    np.testing.assert_allclose(
-        lite.simpson(y[0], dx=0.2), integrate.simpson(y[0], dx=0.2), rtol=1e-10
-    )
+def test_simpson_matches_scipy():
+    for n in [2, 3, 4, 11, 12, 101, 102]:
+        x = np.sort(rng.uniform(0, 5, n))
+        y = rng.normal(size=(2, n))
+        np.testing.assert_allclose(
+            lite.simpson(y, x=x), integrate.simpson(y, x=x), rtol=1e-10
+        )
+        np.testing.assert_allclose(
+            lite.simpson(y[0], dx=0.2), integrate.simpson(y[0], dx=0.2), rtol=1e-10
+        )
 
 
 def test_quad_vec_matches_scipy_with_breakpoints():
