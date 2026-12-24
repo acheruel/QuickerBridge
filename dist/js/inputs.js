@@ -28,7 +28,10 @@ function qbEvalOn(live=model?.live){return !!live&&live.vehicle==='CL625'&&['1',
 function qbEvalLane(live=model?.live){return {A:9,B:8,CD:7,C:7,D:7}[live?.road_class||'A'];}
 function vehicleName(vehicle=model.live.vehicle) {if(vehicle===model?.live?.vehicle&&qbEvalOn())return `CL${model.live.evaluation}-625`;return vehicle==='CL625'?'CL-625':vehicle==='CL750QC'?'CL-750-QC':vehicle==='HL93Truck'?t('hl93Truck'):vehicle==='HL93Tandem'?t('hl93Tandem'):vehicle==='Cooper'?t('cooper'):vehicle==='Maintenance'?t('maintenance'):t('custom');}
 function canadianLaneVehicle(vehicle=model.live.vehicle) {return ['CL625','CL750QC','custom'].includes(vehicle);}
-function visualAxleFactor(record=snap?.record,x) {const lane=record?record.case==='lane':model.live.case==='lane',reduction=lane&&canadianLaneVehicle()?(record?.fraction??(model.live.vehicle==='CL625'||qbEvalOn()?.8:model.live.lane_fraction)):1;return (x!==undefined?qbAxleFactorAt(x):(model.live.axle_factor??1))*reduction;}
+// v1.07: the axle values of the sketch are the loads of the vehicle itself. Only
+// the lane case reduces them (80 % or 63 %); never the axle factor, FT, the dynamic
+// allowance or a load factor.
+function visualAxleFactor(record=snap?.record) {const lane=record?record.case==='lane':model.live.case==='lane';return lane&&canadianLaneVehicle()?(record?.fraction??(model.live.vehicle==='CL625'||qbEvalOn()?.8:model.live.lane_fraction)):1;}
 function positionBounds() {
  const total=model.spans.reduce((v,s)=>v+s.length,0),{spaces}=vehiclePattern(),wheelbase=spaces.reduce((v,s)=>v+s,0);
  return manualDirection==='forward'?{min:0,max:total+wheelbase}:{min:-wheelbase,max:total};
@@ -70,7 +73,7 @@ function renderInputs() {
   // v0.9.2: girder self-weight first, every subsection collapsed by default.
   const sw=model.self_weight,swList=selfWeightIntervals(),swMax=swList.length?Math.max(...swList.map(v=>v.w)):0;
   html+=inputGroup('loads-self',t('selfWeight'),selfWeightCard(),false,sw.apply?(swMax?`${fmt(swMax,2)} kN/m`:'—'):t('offShort'));
-  let dead=model.dead.map((load,i)=>`<div class="load-card"><div class="card-head"><input aria-label="${t('name')}" data-path="dead.${i}.name" maxlength="80" value="${esc(load.name)}"><button data-remove-dead="${i}" class="icon-button" title="${t('remove')}" aria-label="${t('remove')} · ${esc(load.name||'')}">×</button></div><div class="field-row">${field('intensity',`dead.${i}.w`,load.w)}${field('loadFactor',`dead.${i}.factor`,load.factor??1)}</div>${select('applyTo',`dead.${i}.span`,load.span,[[-1,t('allSpans')],...model.spans.map((s,j)=>[j,`${t('span')} ${j+1}`])])}<div class="field-row">${field('from',`dead.${i}.start`,load.start,'',{scale:.01,min:0,max:99.9})}${field('to',`dead.${i}.end`,load.end,'',{scale:.01,min:.1,max:100})}</div>${select('deadStage',`dead.${i}.stage`,load.stage||'3n',[['steel',t('deadStageSteel')],['3n',t('deadStage3n')]])}</div>`).join('');
+  let dead=model.dead.map((load,i)=>`<div class="load-card"><div class="card-head"><input aria-label="${t('name')}" data-path="dead.${i}.name" maxlength="80" value="${esc(load.name)}"><button data-remove-dead="${i}" class="icon-button" title="${t('remove')}" aria-label="${t('remove')} · ${esc(load.name||'')}">×</button></div><div class="field-row">${field('intensity',`dead.${i}.w`,load.w)}${field('loadFactor',`dead.${i}.factor`,load.factor??1)}</div>${deadSpanChips(load,i)}<div class="field-row">${field('from',`dead.${i}.start`,load.start,'',{scale:.01,min:0,max:99.9})}${field('to',`dead.${i}.end`,load.end,'',{scale:.01,min:.1,max:100})}</div>${select('deadStage',`dead.${i}.stage`,load.stage||'3n',[['steel',t('deadStageSteel')],['3n',t('deadStage3n')]])}</div>`).join('');
   dead+=`<button class="add-button" id="add-dead">${t('addDead')}</button>`;
   const slabSec=model.sections.find(s=>['girder','nebt'].includes(s.kind)&&s.composite&&s.composite.enabled);
   dead+=slabSec?`<button class="add-button" id="add-slab-weight">${t('addSlabWeight')}</button>`:`<p class="help">${t('slabWeightHint')}</p>`;
@@ -129,7 +132,7 @@ function onInput(event) {
  const path=el.dataset.path;
  if(isNumInput(el) && (!el.validity.valid||el.value==='')) { if(path.startsWith('distribution.')||path.startsWith('resistance.')||/^sections\.\d+\.composite\./.test(path)){updateProjectState();return;} invalidate(t('invalid'));return; }
  let value=el.type==='checkbox'?el.checked:isNumInput(el)?+(numValue(el)*Number(el.dataset.scale||1)).toPrecision(12):el.value;
- if(el.tagName==='SELECT' && (path.endsWith('section')||path.endsWith('end_section')||path.endsWith('.span')||path==='live.lane_fraction'))value=Number(value);
+ if(el.tagName==='SELECT' && (path.endsWith('section')||path.endsWith('end_section')||path==='live.lane_fraction'))value=Number(value);
  const previousVehicle=model.live.vehicle,previousPattern=path==='live.vehicle'?vehiclePattern():null;
  // S6-25 FT settings never change the analysis: no recalculation of the envelopes.
  // Composite slab data of the section properties window: display only, no analysis.
@@ -148,7 +151,11 @@ function onInput(event) {
   return;
  }
  const previousKind=path.endsWith('.kind')?model.sections[Number(path.split('.')[1])].kind:null;
- setValue(path,value);
+ // v1.07: the riveted girder is a steel girder with angles (built_up).
+ const built=/^sections\.(\d+)\.built_up\.(\w+)$/.exec(path);
+ if(previousKind){const s=model.sections[Number(path.split('.')[1])],riveted=value==='riveted';if(riveted)value='girder';if(riveted&&!s.built_up)s.built_up=defaultBuiltUp(s);else if(!riveted)s.built_up=null;}
+ if(built)setBuiltUp(model.sections[Number(built[1])],built[2],value);else setValue(path,value);
+ if(path.startsWith('sections.'))syncBuiltUp(model.sections[Number(path.split('.')[1])]);
  // Concrete NEBT and steel girders each start from their usual modulus.
  if(previousKind&&previousKind!==value){const s=model.sections[Number(path.split('.')[1])];if(value==='nebt'&&model.nonprismatic){model.nonprismatic=false;model.spans.forEach(sp=>sp.zones=[]);$('#status').textContent=t('nebtNoTaper');}
   // v0.9.8: NEBT from f'c 50 MPa / 24.5 kN/m³; direct EI from EI; steel 200 GPa.
@@ -164,8 +171,9 @@ function onInput(event) {
  else if(path==='live.vehicle'&&previousVehicle==='Maintenance')model.live.case='governing';
  if(path.startsWith('thermal.')&&isNumInput(el)){imposedRefresh();renderBeam();}
  if(path.startsWith('sections.')&&isNumInput(el)){
+  refreshBuiltUp(Number(path.split('.')[1]));
   const s=model.sections[Number(path.split('.')[1])],card=el.closest('.section-card');
-  if(card){card.querySelector('.section-svg').outerHTML=sectionSvg(s);card.querySelector('.section-props').innerHTML=sectionPropsHtml(s);const out=card.querySelector('.computed-field output');if(out)out.textContent=fmt(sectionE(s)*1000,0);}
+  if(card){card.querySelector('.section-svg').outerHTML=sectionSvg(s);card.querySelector('.section-props').innerHTML=sectionPropsHtml(s);const out=card.querySelector('.computed-field output:not([data-bu])');if(out)out.textContent=fmt(sectionE(s)*1000,0);}
  }
  if(path==='nonprismatic' && value) {
   if(model.sections.length===1){const s=clone(model.sections[0]);s.name='S2';s.depth*=1.3;model.sections.push(s)}
@@ -265,6 +273,7 @@ function illuSection(){return slabSection()||model.sections[model.spans[0]?.sect
 function illuGirder(s,gTop,bot){
  if(s?.kind==='ei')return `<rect x="56" y="${gTop}" width="36" height="${bot-gTop}" rx="3" fill="#cfe7e6" stroke="#007f78" stroke-width="1.3"/><text x="74" y="${(gTop+bot)/2+4}" text-anchor="middle" font-size="12" font-weight="700" fill="#007f78">EI</text>`;
  if(s?.kind==='nebt'){const h=(NEBT_DATA[s.nebt]||NEBT_DATA.NEBT1400).h,sx=52/1200,sy=(bot-gTop)/h,r=[[600,h],[600,h-90],[90,h-230],[90,330],[405,180],[405,0]],pts=[...r,...r.slice().reverse().map(([x,y])=>[-x,y])].map(([x,y])=>`${(74+x*sx).toFixed(1)},${(bot-y*sy).toFixed(1)}`).join(' ');return `<polygon points="${pts}" fill="#e6e1d6" stroke="#8a7a5c" stroke-width="1.3"/>`;}
+ if(builtUp(s)){const k=(bot-gTop)/s.depth,q=builtUpShapes(s,v=>74+v*44/s.top_width,v=>bot-v*k,3,3);return [q.web,...q.angles].map(p=>`<polygon points="${p}" fill="#cfe7e6" stroke="#007f78" stroke-width="1"/>`).join('');}
  return `<path d="M52 ${gTop}h44v5H76v${bot-gTop-11}h24v6H48v-6h24V${gTop+5}H52Z" fill="#cfe7e6" stroke="#007f78" stroke-width="1.3"/>`;
 }
 function pedSettings(){if(!model.pedestrian)model.pedestrian={width_source:'slab',width:2000,maintenance:false};return model.pedestrian;}
@@ -337,8 +346,8 @@ function qbSpeedOn(){return !!(model.live.speed_control&&model.live.dynamic&&qbH
 function qbSpeedHtml(){
  const l=model.live;if(!qbHasDla()||!l.dynamic)return '';
  let h=`<label class="toggle-row"><input type="checkbox" data-path="live.speed_control" ${l.speed_control?'checked':''}>${t('speedControl')}</label>`;
- if(l.speed_control)h+=select('speedRange','live.speed',l.speed||'le10',[['le10',`≤ 10 km/h · ${fmt(.3,2)}`],['le25',`${t('speed10to25')} · ${fmt(.5,2)}`],['le40',`${t('speed25to40')} · ${fmt(.75,2)}`],['gt40',`> 40 km/h · ${fmt(1,2)}`]]);
+ if(l.speed_control)h+=select('speedRange','live.speed',l.speed||'le10',[['le10',`≤ 10 km/h · ${fmt(.3,2)}`],['le25',`${t('speed10to25')} · ${fmt(.5,2)}`],['le40',`${t('speed25to40')} · ${fmt(.75,2)}`],['gt40',`> 40 km/h · ${fmt(1,2)}`]])+(l.evaluation&&l.evaluation!=='design'?`<p class="note">${t('speedPermit')}</p>`:'');
  return h;
 }
-Object.assign(words.fr,{axleFactorManual:'Facteur manuel',axlePerSpan:'Par travée',speedControl:'Vitesse contrôlée (S6-25, 14.9.3)',speedRange:'Vitesse · multiplicateur de la CMD',speed10to25:'10 à 25 km/h',speed25to40:'25 à 40 km/h'});
-Object.assign(words.en,{axleFactorManual:'Manual factor',axlePerSpan:'Per span',speedControl:'Controlled speed (S6-25, 14.9.3)',speedRange:'Speed · DLA multiplier',speed10to25:'10 to 25 km/h',speed25to40:'25 to 40 km/h'});
+Object.assign(words.fr,{axleFactorManual:'Facteur manuel',axlePerSpan:'Par travée',speedControl:'Vitesse contrôlée (S6-25, 14.9.3)',speedRange:'Vitesse · multiplicateur de la CMD',speed10to25:'10 à 25 km/h',speed25to40:'25 à 40 km/h',speedPermit:'14.9.3 vise les véhicules à permis. En trafic normal (niveaux 1 à 3), la S6 garde la CMD complète (14.9.1.7), sauf directive du propriétaire.'});
+Object.assign(words.en,{axleFactorManual:'Manual factor',axlePerSpan:'Per span',speedControl:'Controlled speed (S6-25, 14.9.3)',speedRange:'Speed · DLA multiplier',speed10to25:'10 to 25 km/h',speed25to40:'25 to 40 km/h',speedPermit:'14.9.3 is for permit vehicles. In normal traffic (levels 1 to 3), S6 keeps the full DLA (14.9.1.7), unless the owner directs otherwise.'});

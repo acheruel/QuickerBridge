@@ -17,7 +17,7 @@ import math
 
 import numpy as np
 
-from .section_mesh import mesh_section
+from .section_mesh import automatic_size, mesh_section
 
 # Degree 4 rule on the triangle: exact for every integral below.
 _A, _B = 0.445948490915965, 0.091576213509771
@@ -198,8 +198,9 @@ def _principal(ix, iy, ixy):
     return mean + radius, mean - radius, angle
 
 
-def outlines_properties(outlines):
-    """Entry point of the section designer: ``[{rings, void, E, nu, gamma}]``."""
+def outlines_properties(outlines, mesh_size=None):
+    """Entry point of the section designer: ``[{rings, void, E, nu, gamma}]``;
+    ``mesh_size``: element size in mm (None: automatic)."""
     materials, shapes = [], []
     if sum(len(ring) for o in outlines for ring in o["rings"]) > 3000:
         raise ValueError("drawn.size")
@@ -214,23 +215,27 @@ def outlines_properties(outlines):
         shapes.append((rings, tag))
     if not materials:
         raise ValueError("drawn.empty")
-    out = drawn_properties(shapes, materials)
+    if mesh_size is not None and not 0 < float(mesh_size) < math.inf:
+        raise ValueError("drawn.mesh_size")
+    out = drawn_properties(shapes, materials, element_size=mesh_size)
     if sum(tag is not None for _, tag in shapes) > 1:
         reference = max(
             (materials[tag] for _, tag in shapes if tag is not None),
             key=lambda m: m["E"],
         )
-        out["J_loose"] = float(loose_torsion(shapes, materials, reference))
+        out["J_loose"] = float(loose_torsion(shapes, materials, reference, mesh_size))
     return out
 
 
-def drawn_properties(shapes, materials, density=1.0, with_mesh=True):
+def drawn_properties(shapes, materials, density=1.0, with_mesh=True, element_size=None):
     """Properties of the drawing.
 
     ``shapes``: ``(rings, material number or None)`` from back to front;
     ``materials``: list of ``{"E": MPa, "nu": -, "gamma": kN/m³}``.
     """
-    nodes, triangles, tags, boundary = mesh_section(shapes, density=density)
+    nodes, triangles, tags, boundary = mesh_section(
+        shapes, density=density, element_size=element_size
+    )
     used = [materials[k] for k in np.unique(tags)]
     reference = max(used, key=lambda m: m["E"])
     shear = lambda m: m["E"] / (2 * (1 + m["nu"]))  # noqa: E731
@@ -289,18 +294,21 @@ def drawn_properties(shapes, materials, density=1.0, with_mesh=True):
         out["mesh"] = {
             "nodes": np.round(nodes, 2).ravel().tolist(),
             "triangles": triangles.ravel().tolist(),
+            "elements": len(triangles),
+            "auto_size_mm": automatic_size(float(out["A_gross"]), density),
+            "size_mm": element_size or automatic_size(float(out["A_gross"]), density),
         }
     out["elements"] = len(triangles)
     return {k: v.item() if isinstance(v, np.generic) else v for k, v in out.items()}
 
 
-def loose_torsion(shapes, materials, reference):
+def loose_torsion(shapes, materials, reference, element_size=None):
     """Torsion constant of the parts turning side by side without any
     connection: the lower bound for bolted or riveted sections."""
     solid = [
         (rings, None if tag is None else i) for i, (rings, tag) in enumerate(shapes)
     ]
-    nodes, triangles, tags, _ = mesh_section(solid)
+    nodes, triangles, tags, _ = mesh_section(solid, element_size=element_size)
     shear = lambda m: m["E"] / (1 + m["nu"])  # noqa: E731
     table, count = _connect(triangles, len(nodes))
     total = 0.0

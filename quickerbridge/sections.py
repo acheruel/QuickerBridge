@@ -4,6 +4,7 @@ import numpy as np
 import pycba as cba
 
 from .models import Model, Section, plate_source
+from .section_props import _combine, girder_base
 
 
 class LinearSectionEI(cba.SectionEI):
@@ -72,6 +73,17 @@ def properties(section: Section) -> dict:
             "EI": section.E * 1e6 * inertia * section.inertia_modifier,
             # v0.9.8: the tabulated weight is A × 24.5 kN/m³; it follows γc.
             "w": data["w"] * section.unit_weight / 24.5,
+        }
+    if section.built_up is not None:
+        # v1.07: web plate and four angles, exact bands.
+        area, ybar, ix = _combine(girder_base(section)["parts"])
+        return {
+            "A": area * 1e-6,
+            "I": ix * 1e-12,
+            "I_effective": ix * 1e-12 * section.inertia_modifier,
+            "centroid": ybar,
+            "EI": section.E * 1e6 * (ix * 1e-12) * section.inertia_modifier,
+            "w": area * 1e-6 * STEEL_UNIT_WEIGHT,
         }
     d, bt, tt, tw, bb, tb = [getattr(section, key) / 1000 for key in DIMENSIONS]
     hw = d - tt - tb

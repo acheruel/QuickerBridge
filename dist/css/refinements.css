@@ -104,7 +104,8 @@ input:disabled{background:#f2f5f7;color:#7d929e;cursor:not-allowed}
 .case-band .cb-modes.active::after{background:#ffd49a}
 .result-toolbar+#error{margin-top:10px}
 .structure-panel{border-radius:0 0 9px 9px}
-.structure-heading{justify-content:flex-end;min-height:16px}
+.structure-heading{justify-content:space-between;gap:12px;min-height:16px}
+#axle-note{flex:1;min-width:0;letter-spacing:0;font-size:.75rem;color:#ffd49a}
 .structure-heading .structure-right b{font-size:.75rem;letter-spacing:.2px;color:#d7e6ec;font-weight:600}
 .modal-mode #load-mode{display:flex}
 .modal-mode .result-toolbar .as-rule{display:none}

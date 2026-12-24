@@ -585,3 +585,106 @@ def test_slab_weight_on_girder_alone_and_self_weight_always_on_steel():
     st = out["cases"]["max"]["stages"]
     assert st["steel"]["M"] == pytest.approx(m_sw[i] + m_steel[i])
     assert st["3n"]["M"] == pytest.approx(m_3n[i])
+
+
+# --- Web plate and four angles (v1.07) ------------------------------------------
+
+BUILT_UP = {
+    # Old riveted girders: 72 × 5/16 in web, angles
+    # 5 × 3 × 3/8 in, backs 1/4 in beyond the plate; then an uneven gap.
+    "bridge": dict(leg_out=127, leg_web=76.2, thickness=9.525, gap_top=6.35),
+    "uneven": dict(leg_out=150, leg_web=100, thickness=12, gap_top=20),
+}
+
+
+def built_up(name, gap_bottom=6.35, plate=1828.8, w=7.938, **slab):
+    b = dict(BUILT_UP[name], gap_bottom=gap_bottom)
+    depth = plate + b["gap_top"] + gap_bottom
+    return Section(
+        depth=depth,
+        web_thickness=w,
+        built_up=b,
+        composite=CompositeSlab(**{"fy": 210, "enabled": False, **slab}),
+    )
+
+
+def built_up_outlines(s):
+    """The five pieces, drawn as in the section designer."""
+    b, w, d = s.built_up, s.web_thickness / 2, s.depth
+    angle = [
+        (0, 0),
+        (b.leg_out, 0),
+        (b.leg_out, b.thickness),
+        (b.thickness, b.thickness),
+        (b.thickness, b.leg_web),
+        (0, b.leg_web),
+    ]
+    rings = [[(-w, b.gap_bottom), (w, b.gap_bottom), (w, d - b.gap_top)]]
+    rings[0].append((-w, d - b.gap_top))
+    for side in (1, -1):
+        rings.append([(side * (w + x), y) for x, y in angle])
+        rings.append([(side * (w + x), d - y) for x, y in angle])
+    steel = {"void": False, "E": 200_000, "nu": 0.3, "gamma": 77}
+    return [{"rings": [r], **steel} for r in rings]
+
+
+@pytest.mark.parametrize("name", BUILT_UP)
+def test_built_up_girder_matches_the_drawn_section(name):
+    s = built_up(name)
+    data = {"outlines": built_up_outlines(s)}
+    fem = json.loads(dispatch(json.dumps({"action": "drawn_section", "data": data})))
+    p = steel_properties(s, 210)
+    for key in ("A", "Ix", "Iy", "Zx"):
+        assert p[key] == pytest.approx(fem[key], rel=1e-3), key
+    assert p["y_bottom"] == pytest.approx(fem["centroid"][1], abs=1e-3)
+    # The five pieces side by side, not connected; Σ b t³/3 has no end effect.
+    assert p["J"] == pytest.approx(fem["J_loose"], rel=0.05)
+
+
+def test_built_up_girder_by_hand_and_in_the_analysis():
+    s = built_up("bridge")
+    a, b, t, w, plate = 127, 76.2, 9.525, 7.938, 1828.8
+    arm_out, arm_web = s.depth / 2 - t / 2, s.depth / 2 - (b + t) / 2
+    ix = w * plate**3 / 12
+    ix += 4 * (a * t**3 / 12 + a * t * arm_out**2)
+    ix += 4 * (t * (b - t) ** 3 / 12 + t * (b - t) * arm_web**2)
+    area = w * plate + 4 * t * (a + b - t)
+    p = steel_properties(s, 210)
+    assert (p["A"], p["Ix"]) == pytest.approx((area, ix), rel=1e-12)
+    # Outstanding leg b/t; web between the rivet lines, usual gauge of a 3 in leg.
+    assert p["classes"]["top_flange"] == (pytest.approx(a / t), 3)
+    assert p["classes"]["web"] == (pytest.approx((s.depth - 2 * 44.45) / w), 4)
+    # Stiffness and weight of the analysis: the true I and A.
+    q = properties(s)
+    assert q["EI"] == pytest.approx(200e6 * ix * 1e-12)
+    assert q["w"] == pytest.approx(77 * area * 1e-6)
+    # A taper changes the web plate only.
+    deep = Section.model_validate({**s.model_dump(), "depth": s.depth + 400})
+    assert properties(deep)["A"] - q["A"] == pytest.approx(400 * w * 1e-6)
+
+
+def test_built_up_composite_section_by_hand():
+    s = built_up("uneven", enabled=True)
+    c, p = s.composite, section_properties(s)["composite"]["1n"]
+    steel = steel_properties(s, 210)
+    n = 200_000 / slab_modulus(c.fc, c.unit_weight * 1000 / 9.81)
+    top = s.depth + c.haunch + c.slab_thickness
+    bars = [(200 * c.effective_width / 300, top - z) for z in (68, 225 - 43)]
+    net = c.effective_width * c.slab_thickness - sum(a for a, _ in bars)
+    parts = [(steel["A"], steel["y_bottom"], steel["Ix"])]
+    parts += [(net / n, top - 112.5, net / n * 225**2 / 12)]
+    parts += [(a, y, 0) for a, y in bars]
+    area = sum(a for a, _, _ in parts)
+    y0 = sum(a * y for a, y, _ in parts) / area
+    assert p["y_bottom"] == pytest.approx(y0)
+    assert p["I"] == pytest.approx(sum(i + a * (y - y0) ** 2 for a, y, i in parts))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"thickness": 80}, {"leg_web": 950}, {"gap_top": 90}, {"gauge": 80}],
+)
+def test_built_up_impossible_angles_are_rejected(change):
+    b = dict(BUILT_UP["bridge"], **change)
+    with pytest.raises(ValidationError, match="geometry.angles"):
+        Section(depth=1841.5, web_thickness=7.938, built_up=b)

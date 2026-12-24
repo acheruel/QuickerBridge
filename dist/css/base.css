@@ -150,7 +150,7 @@ tr:hover td{background:#f0f8f5}
   .topbar{padding:0 20px}
 }
 @media(max-width:800px){
-  .workspace{grid-template-columns:1fr;padding:14px;gap:16px}
+  .workspace{grid-template-columns:minmax(0,1fr);padding:14px;gap:16px}
   .inputs{position:static;max-height:520px}
   .topbar{height:70px;padding:0 16px}
   .brand{font-size:1.25rem}

@@ -487,8 +487,21 @@ def _refine(mesh, size, min_angle):
     return True
 
 
-def mesh_section(shapes, min_angle=25.0, density=1.0):
+MAX_ELEMENTS = 15_000
+
+
+def automatic_size(area, density=1.0):
+    """Recommended element size (mm) for a drawing of this area (mm²)."""
+    return math.sqrt(area / 300) / density
+
+
+def mesh_section(shapes, min_angle=25.0, density=1.0, element_size=None):
     """Mesh the drawing.
+
+    ``element_size`` (mm, v1.07): longest edge allowed, in place of the
+    automatic one; always finer at the re-entrant corners. A size that would
+    give more than ``MAX_ELEMENTS`` elements is refused with the smallest one
+    accepted: ``drawn.mesh:<mm>``.
 
     ``shapes``: list of ``(rings, tag)`` from back to front; ``rings`` are
     closed outlines (even-odd rule), ``tag`` the material number, or None for
@@ -531,11 +544,17 @@ def mesh_section(shapes, min_angle=25.0, density=1.0):
     area = sum(
         mesh.orient(u, v, w) for u, v, w, r in mesh.triangles() if r != OUTSIDE
     ) / (2 * UNIT * UNIT)
-    _refine(mesh, _size_function(mesh, boundary, area, density), min_angle)
+    if element_size is not None:
+        # An element with edges up to h covers about 0.3 h² on average.
+        smallest = math.sqrt(area / (0.3 * MAX_ELEMENTS))
+        if element_size < smallest:
+            raise ValueError(f"drawn.mesh:{math.ceil(10 * smallest) / 10:g}")
+    size = _size_function(mesh, boundary, area, density, element_size)
+    _refine(mesh, size, min_angle)
     return _export(mesh)
 
 
-def _size_function(mesh, boundary, area, density):
+def _size_function(mesh, boundary, area, density, element_size=None):
     """Largest edge allowed at (x, y): fine at the re-entrant corners, where
     the warping function is singular, and never coarser than ``top``."""
     after = {}
@@ -553,8 +572,11 @@ def _size_function(mesh, boundary, area, density):
                 notches.append((bx / UNIT, by / UNIT))
     perimeter = sum(math.dist(mesh.p[a], mesh.p[b]) for a, b in boundary) / UNIT
     thickness = 2 * area / perimeter  # exact for a thin strip
-    top = math.sqrt(area / 300) / density
+    top = automatic_size(area, density)
     fine = 0.18 * thickness / density
+    if element_size is not None:
+        fine *= min(1.0, element_size / top)
+        top = element_size
 
     def size(x, y):
         value = top

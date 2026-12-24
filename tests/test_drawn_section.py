@@ -198,8 +198,9 @@ def test_ready_made_examples_and_their_separate_parts():
         ["node", "-e", code, str(path)], capture_output=True, text=True, check=True
     )
     examples = json.loads(run.stdout)
-    assert {"isym", "imono", "riveted"} <= set(examples) == set(REFERENCE)
-    for name, example in examples.items():
+    assert {"isym", "imono", "riveted"} <= set(examples) == {*REFERENCE, "slab"}
+    for name in REFERENCE:  # the slab on girders is checked by hand below
+        example = examples[name]
         assert not any(example["errors"]), name
         rings = lambda items: [r for o in items for r in o["rings"]]  # noqa: E731
         for a, b in zip(
@@ -239,3 +240,143 @@ def test_browser_action_and_project_round_trip():
     assert validate_project(json.dumps(project))["model"]["drawn_sections"] == []
     with pytest.raises(ValueError):
         DrawnPart(type="star")
+
+
+# v1.07 — element size, slab on girders, alignment, bridge sections -------------
+
+
+def _node(script):
+    """Value printed (JSON) by a script using the geometry module as ``g``."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node is not installed")
+    path = json.dumps(str(ROOT / "dist" / "designer-geometry.js"))
+    run = subprocess.run(
+        [node, "-e", f"const g=require({path});{script}"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return json.loads(run.stdout)
+
+
+def test_element_size_converges_and_is_limited():
+    outline = [shape(plate(0, 0, 60, 200))]
+    runs = [outlines_properties(outline, size) for size in (60, 20, 6)]
+    # Saint-Venant torsion of a 200 × 60 rectangle, series solution.
+    odd = np.arange(1, 60, 2)
+    series = (np.tanh(odd * np.pi * 200 / 120) / odd**5).sum()
+    exact = 200 * 60**3 / 3 * (1 - 192 * 60 / (np.pi**5 * 200) * series)
+    errors = [abs(run["J"] / exact - 1) for run in runs]
+    assert errors[0] > errors[1] > errors[2]
+    assert errors[2] < 1e-5
+    counts = [run["mesh"]["elements"] for run in runs]
+    assert counts[0] < counts[1] < counts[2]
+    assert runs[2]["mesh"]["size_mm"] == 6
+    automatic = outlines_properties(outline)["mesh"]
+    assert automatic["size_mm"] == automatic["auto_size_mm"]
+    with pytest.raises(ValueError, match="drawn.mesh:"):
+        outlines_properties(outline, 0.5)
+
+
+def test_slab_on_four_girders_by_hand():
+    outlines = _node(
+        "console.log(JSON.stringify(g.dsOutlines(g.dsSlabParts(g.DS_SLAB))))"
+    )
+    out = outlines_properties(outlines)
+    n = 28000 / 200000
+    # (area, centroid from the bottom, own inertia), steel then concrete.
+    pieces = [
+        (b * h, y + h / 2, b * h**3 / 12, k)
+        for b, h, y, k in (
+            (600, 50, 0, 4),
+            (14, 1125, 50, 4),
+            (350, 25, 1175, 4),
+            (350, 50, 1200, 4 * n),
+            (10000, 200, 1250, n),
+        )
+    ]
+    area = sum(k * a for a, _, _, k in pieces)
+    ybar = sum(k * a * y for a, y, _, k in pieces) / area
+    inertia = sum(k * (i + a * (y - ybar) ** 2) for a, y, i, k in pieces)
+    assert out["pieces"] == 1
+    assert out["A"] == pytest.approx(area, rel=1e-9)
+    assert out["centroid"][1] == pytest.approx(ybar, rel=1e-9)
+    assert out["Ix"] == pytest.approx(inertia, rel=1e-9)
+    # J of the parts one by one: b t³ / 3 less the ends (0.63 t), slab first.
+    # Joined to the haunches and the top flanges, the slab is stiffer.
+    shear = (28000 / 1.2) / (200000 / 1.3)
+    thin = sum(
+        k * (b - 0.63 * t) * t**3 / 3
+        for b, t, k in (
+            (10000, 200, shear),
+            (350, 50, 4 * shear),
+            (600, 50, 4),
+            (1125, 14, 4),
+            (350, 25, 4),
+        )
+    )
+    assert out["J_loose"] == pytest.approx(thin, rel=0.002)
+    assert out["J_loose"] < out["J"] < 1.5 * out["J_loose"]
+
+
+def test_slab_generator_with_unequal_spacings_and_girders():
+    parts = _node(
+        "const a=g.dsPart('isection',{dims:{h:900}}),"
+        "b=g.dsPart('riveted',{x:1,dims:{ot:6,ob:6}});"
+        "console.log(JSON.stringify(g.dsSlabParts({n:3,spacings:[2000,3000],"
+        "left:800,right:1000,t:220,haunch:0,E:28000,same:false},[a,b])))"
+    )
+    girders, slab = parts[:3], parts[3]
+    assert len(parts) == 4
+    assert [p["x"] for p in girders] == [-2500, -500, 2500]
+    # Tops at the same level, under the slab.
+    assert girders[0]["y"] + 900 == girders[1]["y"] + 1206 == slab["y"]
+    assert slab["dims"] == {"b": 6800, "h": 220}
+    assert slab["x"] - 3400 == -2500 - 800
+
+
+def test_alignment_and_exact_contact():
+    out = _node(
+        "const p=[g.dsPart('isection',{dims:{h:1000,tw:10,bt:300,tt:20,bb:400,"
+        "tb:20}}),g.dsPart('rect',{x:900,y:300,dims:{b:12,h:400}}),"
+        "g.dsPart('rect',{x:30,y:2000,dims:{b:200,h:15}})],"
+        "at=i=>g.dsBoxOf([p[i]]),o={};"
+        "g.dsGlueParts(p,[1],[0],'right');o.web=at(1);"
+        "g.dsGlueParts(p,[2],[0],'top');o.top=at(2);"
+        "g.dsGlueParts(p,[2],[0],'bottom',true);o.below=at(2);"
+        "g.dsAlignParts(p,[2],[0],'left');o.left=at(2);"
+        "g.dsAlignParts(p,[2],[0],'cy');o.cy=at(2);"
+        "console.log(JSON.stringify(o))"
+    )
+    assert out["web"] == [5, 300, 17, 700]  # between the flanges: on the web
+    assert out["top"] == [-70, 1000, 130, 1015]  # x kept
+    assert out["below"] == [-100, -15, 100, 0]
+    assert out["left"] == [-200, -15, 0, 0]
+    assert out["cy"] == [-200, 492.5, 0, 507.5]
+
+
+def test_drawings_exported_as_bridge_girders():
+    out = _node(
+        "const ex=id=>g.DS_EXAMPLES.find(e=>e.id===id).parts(),"
+        "r=g.dsPart('riveted',{x:40,dims:{hw:1828.8,tw:7.938,a:127,b:76.2,"
+        "t:9.525,ot:6.35,ob:6.35}}),f=x=>g.dsToBridge(x);"
+        "console.log(JSON.stringify({imono:f(ex('imono')),riveted:f([r]),"
+        "split:f(g.dsExplode(r)),plates:f(g.dsExplode(ex('imono')[0])),"
+        "deck:f(ex('slab')),composite:f(ex('composite')),box:f(ex('box')),"
+        "back:g.dsFromBridge({...f([r]).girders[0].fields,E:200})}))"
+    )
+    fields = out["imono"]["girders"][0]["fields"]
+    assert out["plates"]["girders"][0]["fields"] == fields
+    assert (fields["top_width"], fields["bottom_thickness"]) == (350, 50)
+    riveted = out["riveted"]["girders"][0]["fields"]
+    assert out["split"]["girders"][0]["fields"] == riveted
+    assert out["back"][0]["dims"]["hw"] == 1828.8
+    section = Section(**fields)
+    assert section.depth == 1200 and section.built_up is None
+    section = Section(**riveted)
+    assert section.depth == pytest.approx(1841.5)
+    assert section.built_up.leg_out == 127 and section.built_up.leg_web == 76.2
+    assert [g["slab"]["width"] for g in out["deck"]["girders"]] == [2500] * 4
+    assert out["composite"]["girders"][0]["slab"]["haunch"] == 50
+    assert out["box"] == {"girders": [], "reason": "shape"}

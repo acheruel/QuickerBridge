@@ -158,7 +158,7 @@ document.addEventListener('change',e=>{
 // v0.9.96: with pedestrians the only vehicle is the optional maintenance one.
 {const vp=vehiclePattern;vehiclePattern=function(live){if((live===undefined||live===model?.live)&&model?.live?.source==='pedestrian')return pedSettings().maintenance?{weights:[24,56],spaces:[2]}:{weights:[],spaces:[]};return vp.apply(this,arguments);};}
 {const vn=vehicleName;vehicleName=function(vehicle){if(vehicle===undefined&&model?.live?.source==='pedestrian')return pedSettings().maintenance?`${t('pedestrianShort')} / ${t('maintenance')}`:t('pedestrianShort');return vn.apply(this,arguments);};}
-{const va=visualAxleFactor;visualAxleFactor=function(){if(model?.live?.source==='pedestrian')return model.live.factor??1;return va.apply(this,arguments);};}
+{const va=visualAxleFactor;visualAxleFactor=function(){if(model?.live?.source==='pedestrian')return 1;return va.apply(this,arguments);};}
 {const ct=caseText;caseText=function(c){
  if(c&&c.case==='pedestrian'){const w=c.intensity*c.width*(model.live.factor??1);return `${t('pedCase')} · ${c.spans.length>1?t('spansWord'):t('spanWord').toLowerCase()} ${c.spans.join(', ')} · s = ${fmt(c.loaded_length,2)} m · p = ${fmt(c.intensity,2)} kPa · w = ${fmt(w,2)} kN/m · ${t('loadFactor')} ×${fmt(model.live.factor??1,2)}`;}
  if(c&&c.case==='truck'&&model?.live?.source==='pedestrian')return `${t('maintenance')} · ${t('axles')} ${c.axles.join('–')} · ${t('noDynamic')} · ${t('loadFactor')} ×${fmt(model.live.factor??1,2)} · x₁ = ${fmt(c.position,1)} m · ${c.direction==='forward'?t('forward'):t('backward')}`;

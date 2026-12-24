@@ -107,6 +107,8 @@
 .sp-svg{width:100%;height:auto;display:block}
 #sp-figure .sp-svg{max-height:calc(94vh - 110px);margin:0 auto}
 .sp-steel{fill:#cfe0e8;stroke:#36596b;stroke-width:1}
+.sp-angle{fill:#8fb3c4;stroke-width:.7}
+.sp-rivet{stroke:#a3451f;stroke-width:1;stroke-dasharray:3 1.5}
 .sp-haunch{fill:#e7e2d6;stroke:#a7987a;stroke-width:.8}
 .sp-concrete{fill:#efeae0;stroke:#a7987a;stroke-width:1}
 .sp-bar{fill:#8a4d0f}

@@ -773,3 +773,24 @@ FT window opens on the right of the model panel.
   repeated checks of one behaviour, default values, text searched in the page source and
   "unchanged since the last version" checks are removed; rows of one code table are one
   test. Branch coverage of `quickerbridge/` measured before and after: nothing lost.
+
+## v1.07: riveted girders, resistance sheet, section designer (verified 2026-12-24)
+
+- Web plate with four angles: A, Ix, S and Zx against the parallel-axis sums by hand, and
+  against the finite elements of the same drawing (A, Ix, Iy, Zx within 0.1 %, J of the
+  separate parts within 5 %). 1828.8 × 7.938 web, 4 L 127 × 76.2 × 9.525: A = 21 896 mm²,
+  Ix = 10.065·10⁹ mm⁴, S = 10.931·10⁶ mm³, Zx = 13.299·10⁶ mm³.
+- Mr of three old riveted girders (Fy 210 MPa) recomputed by a separate
+  closed-form script written without this code: same Mr with Frd (1910 and 2274 kN·m at
+  the analysed Mf) and the same length L up to which Mr is not reduced (1.98, 3.23 and
+  3.92 m).
+- End panels: Ft = 0 over the length a at abutments, split piers, ends of simple spans and
+  deck cuts, and only there. On that bridge Vr goes from 1243 to 551 kN at the ends.
+- Plain I-girders: 13 projects (examples, BridgeSketch 3D files, one real bridge) give the
+  results of 1.06 to the last digit with "anchored" end panels, before βx was set to
+  exactly 0 for equal flanges.
+- Slab-on-girders drawing: A, ȳ and Ix of the transformed section equal the hand
+  calculation; J of the separate parts within 0.2 %.
+- Browser (Chromium with the same Pyodide runtime): the four resistance parts, live
+  settings, undo, export of the drawings to the bridge, loads and sections by span, in FR
+  and EN, at 1920, 1600 and 1366 px and on emulated phones. No real phone was available.

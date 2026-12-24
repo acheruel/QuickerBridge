@@ -80,6 +80,47 @@ def concrete_modulus(fc: float, unit_weight: float) -> float:
     return (3300 * fc**0.5 + 6900) * (density / 2300) ** 1.5
 
 
+# Usual gauges of angle legs (AISC), heel to rivet line, mm: (leg, gauge).
+USUAL_GAUGES = (
+    (203, 114.3),
+    (178, 101.6),
+    (152, 88.9),
+    (127, 76.2),
+    (102, 63.5),
+    (89, 50.8),
+    (76, 44.45),
+    (64, 34.9),
+    (51, 28.6),
+)
+
+
+def usual_gauge(leg: float) -> float:
+    """Usual distance from the heel of an angle to its rivet line (mm)."""
+    return next((g for size, g in USUAL_GAUGES if leg >= size - 1), 0.55 * leg)
+
+
+class BuiltUp(InputModel):
+    """Web plate with four flange angles (riveted or bolted girder), v1.07, mm.
+
+    The angles stand back to back on both faces of the web. ``gap_top`` and
+    ``gap_bottom``: backs of the angles beyond the edges of the web plate, so
+    the plate is ``depth − gap_top − gap_bottom`` high. ``gauge``: heel of the
+    angle to the rivet line in the leg on the web (S6-25 10.9.2.3 c); None:
+    usual gauge of that leg.
+    """
+
+    leg_out: float = Field(default=127, gt=0, le=2000)  # outstanding leg
+    leg_web: float = Field(default=76.2, gt=0, le=2000)  # leg riveted to the web
+    thickness: float = Field(default=9.525, gt=0, le=200)
+    gap_top: float = Field(default=0, ge=0, le=500)
+    gap_bottom: float = Field(default=0, ge=0, le=500)
+    gauge: float | None = Field(default=None, gt=0, le=2000)
+
+    @property
+    def rivet_line(self) -> float:
+        return usual_gauge(self.leg_web) if self.gauge is None else self.gauge
+
+
 class Section(InputModel):
     name: str = Field(default="S1", max_length=60)
     # girder: steel I from plates; ei: direct stiffness; nebt: standard
@@ -95,6 +136,10 @@ class Section(InputModel):
     web_thickness: float = Field(default=14, gt=0, le=2000)
     bottom_width: float = Field(default=600, gt=0, le=20000)
     bottom_thickness: float = Field(default=50, gt=0, le=2000)
+    # v1.07: web plate and four angles instead of three plates. ``depth`` is
+    # then back to back of the angles; the flange widths and thicknesses above
+    # follow the outstanding legs (2 legs + web, thickness of the angle).
+    built_up: BuiltUp | None = None
     composite: CompositeSlab | None = None  # section properties module only
     # v0.9.8: how the stiffness of a direct-EI or NEBT section is given.
     #   "EI": EI directly (direct-EI sections, kN·m²);
@@ -133,6 +178,22 @@ class Section(InputModel):
             data.setdefault("unit_weight", 24.5)
             data.setdefault("E", NEBT_DEFAULT_E)
         return data
+
+    @model_validator(mode="after")
+    def built_up_plates(self):
+        b = self.built_up
+        if self.kind != "girder" or b is None:
+            return self
+        if (
+            b.thickness >= min(b.leg_out, b.leg_web)
+            or 2 * b.leg_web >= self.depth
+            or max(b.gap_top, b.gap_bottom) >= b.leg_web
+            or not b.thickness < b.rivet_line < b.leg_web
+        ):
+            raise ValueError("geometry.angles")
+        self.top_width = self.bottom_width = 2 * b.leg_out + self.web_thickness
+        self.top_thickness = self.bottom_thickness = b.thickness
+        return self
 
     @model_validator(mode="after")
     def derived_stiffness(self):
@@ -224,6 +285,11 @@ class DeadLoad(InputModel):
     w: float = Field(default=10, ge=0, le=10000)
     factor: float = Field(default=1, ge=0, le=1000)
     span: int = Field(default=-1, ge=-1)  # -1 = all spans
+    # v1.07: several spans (indices). When given it replaces ``span``; the
+    # start and end fractions apply to each of these spans.
+    spans: list[Annotated[int, Field(ge=0)]] | None = Field(
+        default=None, min_length=1, max_length=7
+    )
     start: float = Field(default=0, ge=0, lt=1)
     end: float = Field(default=1, gt=0, le=1)
     # Stress diagrams (v0.9.6): section carrying this load. "steel": girder
@@ -236,7 +302,15 @@ class DeadLoad(InputModel):
     def extent(self):
         if self.end <= self.start:
             raise ValueError("load.extent")
+        if self.spans is not None:
+            self.spans = sorted(set(self.spans))
         return self
+
+    def on_span(self, index: int) -> bool:
+        """True when the load is applied to span ``index``."""
+        if self.spans is not None:
+            return index in self.spans
+        return self.span in (-1, index)
 
 
 class LiveLoad(InputModel):
@@ -481,6 +555,11 @@ class Resistance(InputModel):
     # live load only, or both (as analysed). ``enabled`` (Mr/Vr drawn on the
     # main diagrams in v0.9.98) is kept for old files and no longer used.
     effects: Literal["both", "dead", "live"] = "both"
+    # v1.07: panel of length a next to each end of a girder (10.10.5.1):
+    # "free": Ft = 0, the rule of the code unless means are provided to anchor
+    # the tension field; "anchored": Ft counted as in the other panels (what
+    # v1.06 and earlier always did, unsafe without an end post).
+    end_panel: Literal["anchored", "free"] = "free"
     # v1.05: ω2 of 10.10.2.3 computed at each station from the factored
     # moments of its unbraced segment (segments of length L from the start of
     # each span); off: ω2 = 1 as before.
@@ -570,6 +649,10 @@ class DrawnSection(InputModel):
 
     name: str = Field(default="Section", max_length=60)
     parts: list[DrawnPart] = Field(default_factory=list, max_length=60)
+    # v1.07: size of the finite elements (mm; None: automatic) and inputs of
+    # the slab-on-girders generator (free numbers and lists, interface only).
+    mesh_size: float | None = Field(default=None, gt=0, le=1e5)
+    slab: dict | None = None
 
 
 class Model(InputModel):
@@ -666,7 +749,7 @@ class Model(InputModel):
                 previous = zone.end
             if self.nonprismatic and span.zones and abs(previous - 1) > 1e-9:
                 raise ValueError("model.coverage")
-        if any(load.span >= len(self.spans) for load in self.dead):
+        if any(max(load.spans or [load.span]) >= len(self.spans) for load in self.dead):
             raise ValueError("load.span")
         if self.joint.enabled:
             # Strictly inside a span, at least 5 cm from any support.

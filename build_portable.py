@@ -32,6 +32,7 @@ STYLES = (
     "css/components.css",
     "css/features.css",
     "css/refinements.css",
+    "vendor/katex/katex.css",
     "css/resistance.css",
     "css/layout.css",
     "css/designer.css",
@@ -54,10 +55,13 @@ MODULES = (
     "comparison.js",
     "axle.js",
     "sections.js",
+    "vendor/katex/katex.min.js",
     "resistance.js",
     "designer-geometry.js",
     "designer.js",
 )
+# v1.07: KaTeX draws the formulas of the resistance sheet (MIT, see the notices).
+LICENSES = ("vendor/katex/LICENSE",)
 GENERATED = ("version.js", "default-result.js", "examples.js", "solver-bundle.js")
 SCRIPTS = GENERATED + ("browser-solver.js",) + APP_SCRIPTS + MODULES
 
@@ -125,7 +129,7 @@ def source_entries():
         entries.extend(
             (path, path.relative_to(ROOT).as_posix()) for path in ROOT.glob(pattern)
         )
-    for name in ("index.html",) + STYLES + SCRIPTS:
+    for name in ("index.html",) + STYLES + SCRIPTS + LICENSES:
         entries.append((DIST / name, f"dist/{name}"))
     vendor_root = ROOT / "vendor/pycba"
     for path in (vendor_root / "src/pycba").rglob("*.py"):
@@ -292,6 +296,7 @@ def build_release() -> None:
         for name in ("index.html",)
         + STYLES
         + SCRIPTS
+        + LICENSES
         + ("QuickerBridge-source.zip", ".nojekyll")
     ]
     pages_zip = RELEASE / f"QuickerBridge-v{VERSION}-pages.zip"
@@ -306,6 +311,7 @@ def build_release() -> None:
         (ROOT / "VALIDATION.md", "VALIDATION.md"),
         (ROOT / "THIRD_PARTY_NOTICES.md", "THIRD_PARTY_NOTICES.md"),
         (ROOT / "vendor/pycba/LICENSE", "pycba-LICENSE.txt"),
+        (DIST / LICENSES[0], "katex-LICENSE.txt"),
     ]
     portable_entries += [
         (path, f"examples/{path.name}")

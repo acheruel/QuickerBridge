@@ -216,7 +216,7 @@ def dead_intervals(model):
     intervals = self_weight_intervals(model, starts)
     for load in model.dead:
         for i, span in enumerate(model.spans):
-            if load.span in (-1, i) and load.w:
+            if load.on_span(i) and load.w:
                 a = load.start * span.length
                 b = load.end * span.length
                 intervals.append(

@@ -15,6 +15,7 @@ from quickerbridge.resistance import (
     girder,
     omega2,
     plates,
+    positive_moment,
     resistance,
     resistance_all,
     simply_supported,
@@ -632,6 +633,173 @@ def test_simply_supported_detection():
     assert not simply_supported(spring)
     # A span marked simple is released from a fixed support.
     assert simply_supported(Model(spans=[Span(simple=True)], supports=["fixed", "pin"]))
+
+
+# --- Web plate and four angles, end panels (v1.07) ------------------------------
+
+
+def riveted(leg_out=127, leg_web=76.2, thickness=9.525, **slab):
+    """Old riveted girders (72 × 5/16 in web)."""
+    return Section(
+        depth=1841.5,
+        web_thickness=7.938,
+        built_up=dict(
+            leg_out=leg_out,
+            leg_web=leg_web,
+            thickness=thickness,
+            gap_top=6.35,
+            gap_bottom=6.35,
+        ),
+        composite=CompositeSlab(**{"fy": 210, "enabled": False, **slab}),
+    )
+
+
+# Outstanding leg, leg on the web, thickness, usual gauge of the leg on the web.
+@pytest.mark.parametrize(
+    "a, b, t, gauge, cls",
+    [
+        (127, 76.2, 9.525, 44.45, 3),  # spans 2 to 5
+        (152.4, 101.6, 9.525, 63.5, 3),  # span 6
+        (88.9, 76.2, 7.938, 44.45, 2),  # spans 1 and 7
+    ],
+)
+@pytest.mark.parametrize("length", [1500, 4000, 6000])
+def test_riveted_girder_moment_by_hand(a, b, t, gauge, cls, length):
+    fy, w, d, plate = 210, 7.938, 1841.5, 1828.8
+    s = riveted(a, b, t)
+    # Section: plate, 4 outstanding legs, 4 legs on the web.
+    ix = w * plate**3 / 12 + 4 * (a * t**3 / 12 + t * (b - t) ** 3 / 12)
+    ix += 4 * a * t * ((d - t) / 2) ** 2 + 4 * t * (b - t) * ((d - b - t) / 2) ** 2
+    my = 2 * ix / d * fy
+    pair = 2 * t * (a + b - t)
+    # Two angles about the web plane and about their backs.
+    iyc = 2 * (t * a**3 / 12 + a * t * (a / 2 + w / 2) ** 2)
+    iyc += 2 * ((b - t) * t**3 / 12 + (b - t) * t * (t / 2 + w / 2) ** 2)
+    back = 2 * (a * t * t / 2 + (b - t) * t * (b + t) / 2) / pair
+    iy = 2 * iyc + plate * w**3 / 12
+    j = (4 * (a + b - t) * t**3 + plate * w**3) / 3
+    cw = (d - 2 * back) ** 2 * iyc / 2
+    # 10.10.2.3, doubly symmetric.
+    e, g = 200_000, 77_000
+    mu = math.pi / length * math.sqrt(e * iy * g * j)
+    mu *= math.sqrt(1 + math.pi**2 * e * cw / (length**2 * g * j))
+    if mu > 0.67 * my:
+        mr = min(1.15 * 0.95 * my * (1 - 0.28 * my / mu), 0.95 * my)
+    else:
+        mr = 0.95 * mu
+    out = resistance(s, Resistance(unbraced_length=length), mf_pos=1000)
+    p, c = out["positive"], out["classes"]
+    assert c["top_flange"] == {"ratio": pytest.approx(a / t), "class": cls}
+    assert c["positive"] == 4 and c["gauge"] == gauge  # slender web
+    assert p["ltb"]["Mu"] == pytest.approx(mu / 1e6, rel=1e-9)
+    assert p["Mr"] == pytest.approx(mr / 1e6, rel=1e-9)
+    # 10.10.4.4, h between the rivet lines, Acf = the two angles.
+    h = d - 2 * gauge
+    stress = 1000e6 / (0.95 * 2 * ix / d)
+    factor = 1 - (h / w - 1900 / math.sqrt(stress)) / (300 + 1200 * pair / (h * w))
+    k = out["check"]["positive"]
+    assert k["Frd"] == pytest.approx(min(factor, 1), rel=1e-9)
+    assert k["Mr"] == pytest.approx(mr / 1e6 * min(factor, 1), rel=1e-9)
+    assert k["frd_parts"]["value"] == pytest.approx(factor, rel=1e-9)
+    # 10.10.5.1 on the same h w, stiffeners at 3 m: regime c).
+    kv = 5.34 + 4 / (3000 / h) ** 2
+    fcr = 180_000 * kv / (h / w) ** 2
+    ft = (0.5 * fy - 0.866 * fcr) / math.sqrt(1 + (3000 / h) ** 2)
+    v = out["shear"]
+    assert v["Vr"] == pytest.approx(0.95 * h * w * (fcr + ft) / 1000)
+    assert v["Vr_no_tension"] == pytest.approx(0.95 * h * w * fcr / 1000)
+    assert v["a_max"] == pytest.approx(67_500 * h / (h / w) ** 2)
+
+
+@pytest.mark.parametrize("section", [riveted(), example_section()])
+@pytest.mark.parametrize("sign", ["positive", "negative"])
+def test_plateau_length_ends_the_full_moment(section, sign):
+    def moment(length):
+        s = Resistance(unbraced_length=length)
+        return resistance(section, s, "steel")[sign]
+
+    limit = moment(1000)["ltb"]["L_plateau"]
+    full = moment(0.999 * limit)
+    assert full["ltb"]["case"] == "plateau" and full["ltb"]["Mr0"] > full["Mr"]
+    beyond = moment(1.001 * limit)
+    assert beyond["ltb"]["case"] == "inelastic"
+    assert 0.995 * full["Mr"] < beyond["Mr"] < full["Mr"]
+    assert moment(10 * limit)["ltb"]["case"] == "elastic"
+
+
+def test_riveted_class_4_leg_is_reduced():
+    # Leg 20 t: 250 t/√210 = 17.25 t counts on each side of the web.
+    out = resistance(riveted(leg_out=200, thickness=10), Resistance())["positive"]
+    width = 2 * 250 * 10 / math.sqrt(210) + 7.938
+    assert out["effective_width"] == pytest.approx(width)
+    # Strips cut off the top outstanding legs only (parallel axis).
+    g = steel_properties(riveted(leg_out=200, thickness=10), 210)
+    off, arm = (2 * 200 + 7.938 - width) * 10, 1841.5 / 2 - 5
+    area = g["A"] - off
+    shift = off * arm / area
+    ix = g["Ix"] - off * 10**2 / 12 - off * arm**2 - area * shift**2
+    assert out["S_top"] == pytest.approx(ix / (1841.5 / 2 + shift))
+
+
+def test_riveted_composite_plastic_moment_by_fibres():
+    s = riveted(enabled=True, fy=345, effective_width=700)
+    c = s.composite
+    p = positive_moment(s, c, 2)
+    assert p["pna"] == "steel"
+
+    def width(z):  # from the backs of the top angles
+        y = min(z, s.depth - z)
+        legs = 2 * 127 if y < 9.525 else 2 * 9.525 if y < 76.2 else 0
+        return legs + (7.938 if y > 6.35 else 0)
+
+    n = 40_000
+    dz = s.depth / n
+    fibres = [((k + 0.5) * dz, width((k + 0.5) * dz) * dz) for k in range(n)]
+    total = 0.95 * 345 * sum(a for _, a in fibres)
+    slab = [(p["Cc"] * 1000, c.slab_thickness / 2)]
+    slab += [(b["C"] * 1000, b["z"]) for b in p["bars"]]
+    cs = (total - sum(f for f, _ in slab)) / 2
+    moment, done = 0.0, 0.0
+    for z, a in fibres:
+        f = 0.95 * 345 * a
+        moment += (f if done >= cs else -f) * z
+        done += f
+    moment -= sum(f * (z - c.slab_thickness - c.haunch) for f, z in slab)
+    assert p["Mr"] == pytest.approx(moment / 1e6, rel=1e-3)
+
+
+def test_end_panels_have_no_tension_field_when_free():
+    # 20 m simple span next to two continuous spans: girder ends at 0, 20 and 60.
+    m = Model(
+        spans=[Span(length=20), Span(length=20), Span(length=20)],
+        supports=["pin", "split", "roller", "roller"],
+        sections=[riveted()],
+    )
+    m = Model.model_validate(m.model_dump())
+    r = analyse(m)
+    anchored = Resistance(stiffener_spacing=1500, end_panel="anchored")
+    free = Resistance(stiffener_spacing=1500)
+    a, b = (resistance_all(m, r, s)["rows"] for s in (anchored, free))
+    v = resistance(riveted(), anchored)["shear"]
+    for x, va, vb, inter in zip(r["x"], a["Vr"], b["Vr"], b["r_mv"]):
+        near = min(abs(x - end) for end in (0, 20, 60)) <= 1.5
+        assert va == pytest.approx(v["Vr"])
+        assert vb == pytest.approx(v["Vr_no_tension"] if near else v["Vr"])
+        assert (inter is None) == near  # 10.10.5.2: tension-field webs only
+    sheet = resistance_all(m, r, free, index=0)["shear"]
+    assert sheet["end_panel"] and not sheet["tension"] and sheet["Ft"] == 0
+    # A saw cut ends the girder too.
+    m = Model(
+        spans=[Span(length=20), Span(length=20)],
+        supports=["fixed", "roller", "fixed"],
+        sections=[riveted()],
+        joint={"enabled": True, "x": 10},
+    )
+    r = analyse(m)
+    rows = resistance_all(m, r, free)["rows"]["Vr"]
+    for x, vr in zip(r["x"], rows):
+        near = min(abs(x - end) for end in (0, 10, 40)) <= 1.5
+        assert vr == pytest.approx(v["Vr_no_tension"] if near else v["Vr"])
 
 
 def test_no_negative_resistance_for_simple_spans():

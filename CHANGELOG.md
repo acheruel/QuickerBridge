@@ -1,5 +1,41 @@
 # QuickerBridge — version history
 
+## What's new in 1.07
+
+- **Riveted girders: web plate with four angles.** A new section type with its true
+  geometry (A, Ix, S, Zx, Iy, J of the separate parts, Cw) for the analysis, the
+  self-weight, the stresses and the S6-25 resistance: outstanding leg a/t, web depth h
+  between the rivet lines (10.9.2.3), Frd with the two angles as compression flange,
+  shear, lateral-torsional buckling. With a slab, composite resistance too.
+- **Resistance sheet rebuilt.** Folding parts: geometry and properties, effects,
+  resistance, then a formulary and the assumptions. a, L, ω2, end panels and
+  composite / steel are chosen in the window. Each result tells which case applies and why
+  (class, buckling branch, shear case, Frd) and unfolds to formula, numbers and result in
+  LaTeX. Every table can be copied; the sheet can be copied whole or printed.
+- **End panels (10.10.5.1): a correction on the safe side.** Ft = 0 over the first length
+  a at each end of a girder, unless "anchored" is chosen. Until 1.06 the tension field was
+  counted there too, which overestimated Vr at the ends of stiffened slender webs.
+  **This changes Vr there in older projects**; no other result changes, except βx = 0
+  exactly for equal flanges (Mu up to about 0.2 % higher).
+- **Section designer:** size of the finite elements (automatic or typed in mm), several
+  parts selected at once, alignment by centre or face, "Stick" one part against another,
+  duplicate a section, and a slab-on-girders example (4 girders at 2500 mm, overhangs,
+  spacings, slab, haunch, one shape per girder).
+- **Designer to bridge:** an I, a web plate with four angles, or either one under a slab
+  becomes a full girder ready for the S6-25 resistance, as a new section or in place of an
+  existing one. A bridge section can also be opened in the designer. Other shapes stay
+  direct EI, and the window says so.
+- **Permanent loads and sections by clicking the spans:** one load on one, several or all
+  spans; the spans of each section are chosen the same way.
+- **Raw axle loads on the sketch:** the yellow values are the axles of the truck. Only the
+  lane case (63 % or 80 %) changes them; the axle factor in use is written above.
+- **Phone:** the section designer opens as a full-screen sheet, with larger buttons and
+  touch zoom.
+- A note recalls that the reduced dynamic allowance of 14.9.3 is for permit vehicles when
+  it is combined with a normal-traffic evaluation level.
+- Project schema 21 (`sections.built_up`, `dead.spans`, `resistance.end_panel`,
+  `drawn_sections.mesh_size`, `drawn_sections.slab`).
+
 ## What's new in 1.06
 
 - **Section designer.** The new "Section designer" button at the top of the Sections tab

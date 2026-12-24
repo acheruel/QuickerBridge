@@ -353,6 +353,7 @@ def test_schema_15_migration_of_v0997_resistance():
         "stiffener_spacing": 2500,
         "unbraced_length": 6000,
         "omega2_auto": False,  # v1.05 (schema 19, default off)
+        "end_panel": "free",  # v1.07 (schema 21): 10.10.5.1, Ft = 0 at the ends
     }
     assert data["model"]["live"]["evaluation"] == "design"
     assert data["model"]["live"]["road_class"] == "CD"
@@ -414,6 +415,32 @@ def test_old_project_without_new_fields_is_identical():
     assert not again.live.axle_per_span and not again.live.speed_control
     a, b = analyse(model), analyse(again)
     assert a["max"] == b["max"] and a["min"] == b["min"]
+
+
+def test_schema_20_project_and_built_up_girder():
+    # v1.06 file: none of the fields of v1.07; the plates stay plates.
+    model = Model()
+    project = create_project(model, "v1.06")
+    project["schema_version"] = 20
+    project["model"]["resistance"].pop("end_panel")
+    for section in project["model"]["sections"]:
+        section.pop("built_up")
+    project["model"]["drawn_sections"] = [{"name": "I", "parts": []}]
+    loaded = validate_project(json.dumps(project))
+    assert loaded["schema_version"] == SCHEMA_VERSION
+    again = Model.model_validate(loaded["model"])
+    assert again.sections == model.sections and again.resistance == model.resistance
+    # New file: angles, their flanges as plates, mesh size and slab inputs.
+    section = Section(
+        depth=1841.5,
+        web_thickness=8,
+        built_up={"leg_out": 127, "leg_web": 76.2, "thickness": 9.5, "gauge": 45},
+    )
+    drawn = {"name": "slab", "mesh_size": 12.5, "slab": {"spacing": [2500, 2500]}}
+    new = Model(sections=[section], drawn_sections=[drawn])
+    saved = json.loads(json.dumps(create_project(new, "v1.07")))
+    assert saved["model"]["sections"][0]["top_width"] == 2 * 127 + 8
+    assert Model.model_validate(validate_project(json.dumps(saved))["model"]) == new
 
 
 # --- Examples and BridgeSketch 3D files ---------------------------------------

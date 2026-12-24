@@ -59,16 +59,45 @@ has no M− resistance: no Mr−, M− class or D/C anywhere. ``omega2_auto``:
 ω2 = 4 Mmax/√(Mmax² + 4 Ma² + 7 Mb² + 4 Mc²) ≤ 2.5 of the unbraced segment
 at each station (``unbraced_segments``), with the segment length as L.
 
+v1.07, web plate with four angles (``Section.built_up``, riveted or bolted):
+
+* geometry by exact horizontal bands: the plate, the legs on the web, the
+  outstanding legs and the gap where the plate stops short of the backs of the
+  angles; gross section (10.10.1.1: holes filled with their fasteners);
+  J = Σ b t³/3 of the five separate pieces, a lower bound; Iyc, Cw and ho from
+  the flange angles, the same at both flanges: βx = 0;
+* class: outstanding leg b/t with its full nominal width (10.9.2.2 b; row of
+  Table 10.3 for pairs of angles in continuous contact, classes 1 and 2 only
+  with continuous fasteners), web h, and dc, from the rivet lines (10.9.2.3 c);
+  class 4: effective outstanding leg 250 t/√Fy ≤ 30 t;
+* Frd: Acf = the two angles, Aw = h w; shear on the same h w;
+* composite: the same plastic rules on the bands; in Figure 10.8 the
+  compression flange is the two angles.
+
+v1.07, shear in the end panels (10.10.5.1): ``Resistance.end_panel`` "free"
+(default) sets Ft = 0 over the length a next to each end of the girder
+(``end_panels``); "anchored" counts Ft there, as v1.06 and earlier did. 10.10.6.1 gives the largest
+stiffener spacing, 67 500 h/(h/w)² when h/w > 150, else 3 h.
+
 v0.9.99: the effects compared can be the permanent loads only, the live load
 only or both (``Resistance.effects``); the sheet of a station also gives the
 section properties and the V and M of each load stage.
 """
 
+import bisect
 import json
 import math
 
 from .models import CompositeSlab, Resistance, Section
-from .section_props import BARS, FLANGE_LIMITS, WEB_LIMITS
+from .section_props import (
+    BARS,
+    FLANGE_LIMITS,
+    WEB_LIMITS,
+    bands,
+    built_up_torsion,
+    is_built_up,
+    web_edges,
+)
 
 PHI_S, PHI_R, PHI_C = 0.95, 0.90, 0.75
 FY_BAR = 400.0  # MPa, reinforcing bars
@@ -83,7 +112,10 @@ def alpha1(fc: float) -> float:
 
 
 def plates(s: Section, top_width=None, bottom_width=None):
-    """(name, width, thickness, z top) of the plates, from the top of the steel."""
+    """(name, width, thickness, z top) of the plates, from the top of the steel
+    (built-up girder: its bands, several of them named "top" and "bottom")."""
+    if is_built_up(s):
+        return bands(s, top_width, bottom_width)
     hw = s.depth - s.top_thickness - s.bottom_thickness
     return [
         ("top", top_width or s.top_width, s.top_thickness, 0.0),
@@ -101,7 +133,7 @@ def _slice(parts, area, from_top=True):
     """Split the steel plates at ``area`` measured from the top (or bottom).
 
     Returns ((area, centroid z) of the first part, (area, z) of the rest,
-    and the depth reached in each plate: {name: depth}).
+    and the depth reached in each plate or group of bands: {name: depth}).
     """
     order = parts if from_top else parts[::-1]
     left, first, rest, depth = area, [], [], {}
@@ -110,7 +142,7 @@ def _slice(parts, area, from_top=True):
         take = min(max(left, 0.0), a)
         left -= take
         h = take / b
-        depth[name] = h
+        depth[name] = depth.get(name, 0.0) + h
         if from_top:
             if h > 0:
                 first.append((take, z0 + h / 2))
@@ -139,6 +171,23 @@ def girder(s: Section, top_width=None, bottom_width=None) -> dict:
     z = sum(r[0] * r[1] for r in rect) / area
     ix = sum(r[2] + r[0] * (r[1] - z) ** 2 for r in rect)
     (half, z1), (_, z2), _ = _slice(parts, area / 2)
+    if is_built_up(s):
+        torsion = built_up_torsion(s, top_width, bottom_width)
+        h = s.depth - sum(web_edges(s))
+        return {
+            "A": area,
+            "z": z,
+            "Ix": ix,
+            "S_top": ix / z,
+            "S_bot": ix / (s.depth - z),
+            "Zx": half * (z2 - z1),
+            **{k: torsion[k] for k in ("Iy", "Iy_top", "Iy_bot", "J", "Cw", "ho")},
+            "hw": torsion["plate"],
+            "h": h,
+            "Aw": h * s.web_thickness,
+            "Acf_top": torsion["Acf_top"],
+            "Acf_bot": torsion["Acf_bot"],
+        }
     (_, bt, tt, _), (_, w, hw, _), (_, bb, tb, _) = parts
     iy_top, iy_bot = tt * bt**3 / 12, tb * bb**3 / 12
     ho = s.depth - tt / 2 - tb / 2
@@ -156,29 +205,46 @@ def girder(s: Section, top_width=None, bottom_width=None) -> dict:
         "Cw": ho**2 * iy_top * iy_bot / (iy_top + iy_bot),
         "ho": ho,
         "hw": hw,
+        "h": hw,
         "Aw": hw * w,
+        "Acf_top": bt * tt,
+        "Acf_bot": bb * tb,
     }
 
 
 def web_dc(s: Section, g: dict, sign: int) -> float:
-    """Elastic depth of web in compression of the girder alone (mm)."""
-    dc = g["z"] - s.top_thickness if sign > 0 else s.depth - g["z"] - s.bottom_thickness
-    return min(max(dc, 0.0), g["hw"])
+    """Elastic depth of web in compression of the girder alone (mm), from the
+    flange, or from the rivet line of a built-up girder."""
+    top, bottom = web_edges(s)
+    dc = g["z"] - top if sign > 0 else s.depth - g["z"] - bottom
+    return min(max(dc, 0.0), g["h"])
 
 
 def _grade(ratio, limits, root):
     return next((k for k, lim in zip((1, 2, 3), limits) if ratio <= lim / root), 4)
 
 
+def clear_web(s: Section) -> float:
+    """h: between the flanges, or between the rivet lines (10.9.2.3 c)."""
+    top, bottom = web_edges(s)
+    return s.depth - top - bottom
+
+
 def classes(s: Section, fy: float, steel: bool = False) -> dict:
     """Section class, S6-25 10.9.2.1 (no axial load): worst of the three plates.
 
     Composite girder: web h/w. Girder alone: web 2dc/w (singly symmetric).
+    Built-up girder: outstanding leg b/t (10.9.2.2 b), h between the rivet
+    lines (10.9.2.3 c).
     """
     root = math.sqrt(fy)
-    top = s.top_width / (2 * s.top_thickness)
-    bottom = s.bottom_width / (2 * s.bottom_thickness)
-    hw = s.depth - s.top_thickness - s.bottom_thickness
+    built = is_built_up(s)
+    if built:
+        top = bottom = s.built_up.leg_out / s.built_up.thickness
+    else:
+        top = s.top_width / (2 * s.top_thickness)
+        bottom = s.bottom_width / (2 * s.bottom_thickness)
+    hw = clear_web(s)
     if steel:
         g = girder(s)
         webs = {}
@@ -197,6 +263,9 @@ def classes(s: Section, fy: float, steel: bool = False) -> dict:
         },
         "web": webs,
         "web_basis": "2dc/w" if steel else "h/w",
+        "flange_basis": "leg/t" if built else "b/2t",
+        "h_basis": "rivets" if built else "flanges",
+        "gauge": s.built_up.rivet_line if built else None,
         "h_w": hw / s.web_thickness,
         "limits": {
             "flange": [v / root for v in FLANGE_LIMITS],
@@ -209,9 +278,13 @@ def classes(s: Section, fy: float, steel: bool = False) -> dict:
     return out
 
 
-def shear(s: Section, r: Resistance, fy: float) -> dict:
-    """S6-25 10.10.5.1, fabricated girder: Aw = h w."""
-    h = s.depth - s.top_thickness - s.bottom_thickness
+def shear(s: Section, r: Resistance, fy: float, end_panel: bool = False) -> dict:
+    """S6-25 10.10.5.1, fabricated girder: Aw = h w.
+
+    ``end_panel``: station in the panel next to an end of the girder, where
+    Ft = 0 unless the tension field is anchored (``Resistance.end_panel``).
+    """
+    h = clear_web(s)
     w = s.web_thickness
     if r.stiffened:
         ah = r.stiffener_spacing / h
@@ -231,7 +304,13 @@ def shear(s: Section, r: Resistance, fy: float) -> dict:
         case = "c"
         fcr = 180000 * kv / ratio**2
         ft = (0.5 * fy - 0.866 * fcr) * field
+    # 10.10.5.2: stiffened webs relying on the tension field.
+    tension = bool(r.stiffened and ratio > low)
+    if end_panel and r.end_panel == "free":
+        ft, tension = 0.0, False
     fs = fcr + ft
+    # 10.10.6.1: largest spacing of the transverse stiffeners.
+    a_max = (67500 * h / ratio**2 if ratio > 150 else 3 * h) if r.stiffened else None
     return {
         "h": h,
         "w": w,
@@ -246,8 +325,12 @@ def shear(s: Section, r: Resistance, fy: float) -> dict:
         "Ft": ft,
         "Fs": fs,
         "Vr": PHI_S * h * w * fs / 1000,
-        # 10.10.5.2: stiffened webs relying on the tension field.
-        "tension_field": bool(r.stiffened and ratio > low),
+        "Vr_no_tension": PHI_S * h * w * fcr / 1000,
+        "tension_field": tension,
+        "tension": tension,
+        "end_panel": end_panel,
+        "a_max": a_max,
+        "needs_stiffeners": ratio > 150,
     }
 
 
@@ -330,12 +413,15 @@ def positive_moment(s: Section, c: CompositeSlab, cls: int) -> dict:
         cs = (c2 - c1) / 2
         (asc, zc), (ast, zt), depth = _slice(parts, cs / (PHI_S * fy))
         dc_web = depth.get("web", 0.0)
+        if is_built_up(s) and dc_web > 0:
+            # Web in compression counted from the rivet line.
+            dc_web += s.built_up.leg_web - s.built_up.rivet_line
         out.update(dc_flange=depth.get("top", 0.0), dc_web=dc_web)
         if cls >= 3 and dc_web > limit:
             # 10.11.6.2.2 (Figure 10.8): compression on the top flange plus
-            # 850 w²/√Fy of web; tension A'st from the bottom up.
-            top = parts[0]
-            asc_area = top[1] * top[2] + 850 * s.web_thickness**2 / root
+            # 850 w²/√Fy of web; tension A'st from the bottom up. Built-up
+            # girder: the flange is the two angles.
+            asc_area = girder(s)["Acf_top"] + 850 * s.web_thickness**2 / root
             cs = PHI_S * asc_area * fy
             (_, zc), _, _ = _slice(parts, asc_area)
             ast_area = (cc + cr + cs) / (PHI_S * fy)
@@ -382,6 +468,10 @@ def lateral_torsional(
     """Mu of the girder alone over the unbraced length (10.10.2.3, N·mm)."""
     iyc = g["Iy_top"] if sign > 0 else g["Iy_bot"]
     beta = 0.9 * g["ho"] * (2 * iyc / g["Iy"] - 1) * (1 - (g["Iy"] / g["Ix"]) ** 2)
+    if is_built_up(s) or (
+        s.top_width == s.bottom_width and s.top_thickness == s.bottom_thickness
+    ):
+        beta = 0.0  # doubly symmetric (10.10.2.3)
     ei, gj = E_S * g["Iy"], G_S * g["J"]
     b1 = math.pi * beta / (2 * length) * math.sqrt(ei / gj)
     b2 = math.pi**2 * E_S * g["Cw"] / (length**2 * gj)
@@ -411,6 +501,19 @@ def ltb_moment(m: float, mu: float) -> float:
     if mu > 0.67 * m:
         return min(1.15 * PHI_S * m * (1 - 0.28 * m / mu), PHI_S * m)
     return PHI_S * mu
+
+
+def plateau_length(m: float, lt: dict) -> float:
+    """Largest unbraced length (mm) that keeps Mr = φs M (same ω2).
+
+    1.15 (1 − 0.28 M/Mu) = 1 gives Mu; with P = π² Es Iy/L², 10.10.2.3 reads
+    (Mu/ω2)² = βx P (Mu/ω2) + Gs J P + (Cw/Iy) P², solved for P.
+    """
+    target = 0.28 * m / (1 - 1 / 1.15) / lt["omega2"]
+    a = lt["Cw"] / lt["Iy"]
+    b = G_S * lt["J"] + lt["beta_x"] * target
+    p = (math.sqrt(b**2 + 4 * a * target**2) - b) / (2 * a)
+    return math.pi * math.sqrt(E_S * lt["Iy"] / p)
 
 
 def negative_moment(
@@ -502,22 +605,35 @@ def steel_moment(
     widths = {}
     if cls[comp + "_flange"]["class"] == 4:
         # 10.10.3.4 b): effective outstand at the class 3 limit of Table
-        # 10.3, 250 t/√Fy (v1.05, was 200), at most 30 t.
+        # 10.3, 250 t/√Fy (v1.05, was 200), at most 30 t. Built-up girder:
+        # each outstanding leg, on both sides of the web.
         t = getattr(s, comp + "_thickness")
         b = getattr(s, comp + "_width")
         outstand = FLANGE_LIMITS[2] * t / root
-        widths[comp + "_width"] = min(b, 2 * min(outstand, 30 * t))
+        gap = s.web_thickness if is_built_up(s) else 0.0
+        widths[comp + "_width"] = min(b, 2 * min(outstand, 30 * t) + gap)
     ge = girder(s, **widths) if widths else g
     lt = lateral_torsional(s, g, sign, length, omega2)
     mp, my = g["Zx"] * fy, min(ge["S_top"], ge["S_bot"]) * fy
     base, rule = (mp, "10.10.2.3") if klass <= 2 else (my, "10.10.3.3")
     mr = ltb_moment(base, lt["Mu"])
+    if lt["Mu"] > 0.67 * base:
+        raw = 1.15 * PHI_S * base * (1 - 0.28 * base / lt["Mu"])
+        case = "plateau" if raw >= PHI_S * base else "inelastic"
+    else:
+        raw, case = PHI_S * lt["Mu"], "elastic"
     web = cls["web"][key]
     out = {
         "method": "steel",
         "class": klass,
         "rule": rule,
-        "ltb": {**lt, "Mu": lt["Mu"] / 1e6},
+        "ltb": {
+            **lt,
+            "Mu": lt["Mu"] / 1e6,
+            "case": case,
+            "Mr0": raw / 1e6,
+            "L_plateau": plateau_length(base, lt),
+        },
         "Zx": g["Zx"],
         "S_top": ge["S_top"],
         "S_bot": ge["S_bot"],
@@ -529,7 +645,8 @@ def steel_moment(
     }
     if web["class"] == 4:
         # 10.10.4.4: compression-flange moment reduced by Frd (station Mf).
-        acf = getattr(s, comp + "_width") * getattr(s, comp + "_thickness")
+        # Compression flange of a built-up girder: its two angles.
+        acf = g["Acf_top"] if sign > 0 else g["Acf_bot"]
         out["frd"] = {
             "dc": web["dc"],
             "slenderness": web["ratio"],
@@ -537,20 +654,30 @@ def steel_moment(
             "Aw": g["Aw"],
             "S": ge["S_top"] if sign > 0 else ge["S_bot"],
             "limit": 1900 / root,
-            "h_w_over_150": g["hw"] / s.web_thickness > 150,
+            "h_w_over_150": g["h"] / s.web_thickness > 150,
         }
     return out
+
+
+def frd_parts(data: dict, mf: float) -> dict:
+    """Terms of the 10.10.4.4 reduction for ``mf`` (kN·m) > 0; ``value`` before
+    its bounds 0 and 1."""
+    stress = mf * 1e6 / (PHI_S * data["S"])
+    limit = 1900 / math.sqrt(stress)
+    denominator = 300 + 1200 * data["Acf"] / data["Aw"]
+    return {
+        "stress": stress,
+        "limit_stress": limit,
+        "denominator": denominator,
+        "value": 1 - (data["slenderness"] - limit) / denominator,
+    }
 
 
 def frd(data: dict, mf: float) -> float:
     """10.10.4.4 reduction factor for the factored moment ``mf`` (kN·m)."""
     if mf <= 0:
         return 1.0
-    stress = mf * 1e6 / (PHI_S * data["S"])
-    value = 1 - (data["slenderness"] - 1900 / math.sqrt(stress)) / (
-        300 + 1200 * data["Acf"] / data["Aw"]
-    )
-    return min(1.0, max(0.0, value))
+    return min(1.0, max(0.0, frd_parts(data, mf)["value"]))
 
 
 def section_resistance(
@@ -559,13 +686,14 @@ def section_resistance(
     settings: Resistance,
     negative: bool = True,
     ltb: dict = None,
+    end_panel: bool = False,
 ) -> dict:
     """Force-independent resistance of one section ("composite" or "steel").
 
     ``negative`` false (v1.05, simply supported spans only): no M− data.
     ``ltb`` (v1.05, ω2 computed): {"positive"|"negative": {"L" mm, "omega2",
     "segment"}} of the unbraced segment at the station, else L of the
-    settings and ω2 = 1.
+    settings and ω2 = 1. ``end_panel`` (v1.07): see ``shear``.
     """
     if section.kind != "girder":
         raise ValueError("resistance.girder")
@@ -588,7 +716,8 @@ def section_resistance(
         "phi": {"s": PHI_S, "r": PHI_R, "c": PHI_C},
         "fy_bar": FY_BAR,
         "classes": cls,
-        "shear": shear(section, settings, fy),
+        "shear": shear(section, settings, fy, end_panel),
+        "girder": girder(section),
     }
     p, n = lt["positive"], lt["negative"]
     if steel:
@@ -650,6 +779,8 @@ def moment_check(m: dict, mf: float, mfd: float = 0.0) -> dict:
     elif m.get("frd"):
         f = frd(m["frd"], mf)
         out.update(Frd=f, Mr=m["Mr"] * f)
+        if mf > 0:
+            out["frd_parts"] = frd_parts(m["frd"], mf)
     else:
         out["Mr"] = m["Mr"]
     out["ratio"] = mf / out["Mr"] if out["Mr"] > 0 else (math.inf if mf > 0 else 0.0)
@@ -684,12 +815,13 @@ def resistance(
     kind: str = None,
     negative: bool = True,
     ltb: dict = None,
+    end_panel: bool = False,
     **forces,
 ):
     """One section with optional effects (kN, kN·m): mf_pos, mf_neg, mfd, vf."""
     if kind is None:
         kind = settings.type_of(0, section)
-    base = section_resistance(section, kind, settings, negative, ltb)
+    base = section_resistance(section, kind, settings, negative, ltb, end_panel)
     base["check"] = station_check(
         base,
         forces.get("mf_pos", 0.0),
@@ -786,15 +918,7 @@ def unbraced_segments(model, result, settings: Resistance):
     starts = [0.0]
     for span in model.spans:
         starts.append(starts[-1] + span.length)
-    span_ids = result.get("span_ids")
-    if span_ids is None:
-        span_ids = [
-            min(
-                max(int(np.searchsorted(starts, xi, side="right")) - 1, 0),
-                len(model.spans) - 1,
-            )
-            for xi in x
-        ]
+    span_ids = _span_ids(model, result, starts)
     length = settings.unbraced_length / 1000  # m
     tol = 1e-9 * max(1.0, starts[-1])
     out, memo = [], {}
@@ -838,6 +962,52 @@ def unbraced_segments(model, result, settings: Resistance):
     return out
 
 
+def _span_ids(model, result, starts):
+    ids = result.get("span_ids")
+    if ids is not None:
+        return ids
+    last = len(model.spans) - 1
+    return [
+        min(max(int(bisect.bisect_right(starts, x)) - 1, 0), last) for x in result["x"]
+    ]
+
+
+def end_panels(model, result, settings: Resistance):
+    """Stations in a panel next to an end of the girder (v1.07, 10.10.5.1).
+
+    The girder ends at the abutments, at split piers, at both ends of a simply
+    supported span and at a saw cut. The panel has the length a of the
+    settings; an unstiffened web has none (Ft = 0 everywhere).
+    """
+    n = len(result["x"])
+    if not settings.stiffened:
+        return [False] * n
+    starts = [0.0]
+    for span in model.spans:
+        starts.append(starts[-1] + span.length)
+    last = len(model.spans)
+    ends = set()  # (span, position)
+    for i, span in enumerate(model.spans):
+        for k, other in ((i, i - 1), (i + 1, i + 1)):
+            if (
+                k in (0, last)
+                or model.supports[k] == "split"
+                or span.simple
+                or model.spans[other].simple
+            ):
+                ends.add((i, starts[k]))
+        joint = model.joint
+        if joint.enabled and joint.kind == "cut":
+            if starts[i] <= joint.x <= starts[i + 1]:
+                ends.add((i, joint.x))
+    a = settings.stiffener_spacing / 1000 + 1e-9 * max(1.0, starts[-1])
+    ids = _span_ids(model, result, starts)
+    return [
+        any(k == int(ids[i]) and abs(x - at) <= a for k, at in ends)
+        for i, x in enumerate(result["x"])
+    ]
+
+
 def _ltb_key(ltb):
     if not ltb:
         return None
@@ -868,6 +1038,7 @@ def resistance_all(model, result, settings: Resistance, index=None) -> dict:
         if getattr(settings, "omega2_auto", False)
         else None
     )
+    panels = end_panels(model, result, settings)
     stages = stage_effects(model, result)
     m_sw, m_dead_steel, _ = stages["M"]
     m_steel = [a + b for a, b in zip(m_sw, m_dead_steel)]
@@ -886,6 +1057,7 @@ def resistance_all(model, result, settings: Resistance, index=None) -> dict:
             kind,
             negative,
             segments[index] if segments else None,
+            panels[index],
             mf_pos=mf_pos,
             mf_neg=mf_neg,
             mfd=mfd,
@@ -936,9 +1108,13 @@ def resistance_all(model, result, settings: Resistance, index=None) -> dict:
         kind = settings.type_of(source, section)
         key = (json.dumps(section.model_dump(), sort_keys=True), kind)
         ltb = segments[i] if segments else None
-        full = key + (_ltb_key(ltb),)
+        # The end panel only matters when its tension field is not anchored.
+        end = panels[i] and settings.end_panel == "free"
+        full = key + (_ltb_key(ltb), end)
         if full not in cache:
-            cache[full] = section_resistance(section, kind, settings, negative, ltb)
+            cache[full] = section_resistance(
+                section, kind, settings, negative, ltb, end
+            )
         keys.setdefault(key, len(keys))
         base = cache[full]
         mf_pos, mf_neg, mfd, vf = _station_effects(result, i, m_steel, effects)
