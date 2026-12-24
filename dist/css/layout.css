@@ -155,6 +155,10 @@ body[data-view]:not([data-view="diagrams"]) .chart-toolbar .display-controls{dis
 #input-content .section-card[data-sec] .field>span{margin:0;font-size:.8rem;line-height:1.25}
 #input-content .section-card[data-sec] .field input{min-height:30px;padding:4px 8px}
 #input-content .section-card[data-sec] .field:has(select){grid-template-columns:minmax(0,.75fr) minmax(0,1.25fr)}
+#input-content .section-card[data-sec] .chip-field{display:block;margin:8px 0}
+#input-content .section-card[data-sec] .chip-field>span{display:block;margin-bottom:5px}
+#input-content .section-card[data-sec] .field:has(select[data-path$=".kind"],select[data-path$=".gauge_mode"]){display:block}
+#input-content .section-card[data-sec] .field:has(select[data-path$=".kind"],select[data-path$=".gauge_mode"])>span{margin-bottom:4px}
 #input-content .section-card[data-sec] .field select{min-height:30px;padding:3px 6px}
 #input-content .section-card[data-sec] .computed-field output{min-height:30px;padding:4px 8px}
 /* Zones of a span: a bar to scale, then one table row per zone. */

@@ -25,6 +25,10 @@ Conventions follow the validated reference sheet (author, 2026-10-01):
 Section classes (CSA S6-25, 10.9.2.1 and Table 10.3, no axial load): flanges
 b/(2t) against 145, 170, 250 / √Fy (v1.05: class 3 was 200); web h/w against 1100, 1700, 1900 / √Fy; 10.10.2.1:
 2 dc / w of the steel section alone in positive bending against 1900 / √Fy.
+
+Web plate with four angles (``Section.built_up``, v1.07): exact horizontal bands
+(``bands``) for A, ȳ, I, S and Z; Iy, J and Cw in ``built_up_torsion``;
+outstanding leg b/t (10.9.2.2 b) and web between the rivet lines (10.9.2.3 c).
 """
 
 import math
@@ -43,8 +47,92 @@ def concrete_modulus(fc: float, density: float) -> float:
     return (3300 * math.sqrt(fc) + 6900) * (density / 2300) ** 1.5
 
 
+def is_built_up(s: Section) -> bool:
+    return s.kind == "girder" and s.built_up is not None
+
+
+def bands(s: Section, top_width=None, bottom_width=None):
+    """Horizontal bands (name, width, thickness, z top) of a web plate with four
+    angles, from the backs of the top angles down (v1.07).
+
+    ``top`` and ``bottom``: depth of the angles (outstanding legs, legs on the
+    web, web plate between them, less the gap where the plate stops short);
+    ``web``: the plate alone. ``top_width`` / ``bottom_width``: effective width
+    over the outstanding legs (2 legs + web) of a class 4 flange.
+    """
+    b, w = s.built_up, s.web_thickness
+    out = []
+    for name, width, gap in (
+        ("top", top_width or s.top_width, b.gap_top),
+        ("bottom", bottom_width or s.bottom_width, b.gap_bottom),
+    ):
+        edges = sorted({0.0, b.thickness, gap, b.leg_web})
+        side = []
+        for z0, z1 in zip(edges[:-1], edges[1:]):
+            mid = (z0 + z1) / 2
+            legs = width - w if mid < b.thickness else 2 * b.thickness
+            side.append((name, legs + (w if mid > gap else 0.0), z1 - z0, z0))
+        if name == "bottom":
+            side = [(n, u, t, s.depth - z0 - t) for n, u, t, z0 in side[::-1]]
+        else:
+            side.append(("web", w, s.depth - 2 * b.leg_web, b.leg_web))
+        out += side
+    return out
+
+
+def angle_pair(s: Section, width=None) -> dict:
+    """Two angles of one flange: area, centroid from their backs, Iy about the
+    plane of the web. ``width``: effective width over the outstanding legs."""
+    b, w = s.built_up, s.web_thickness
+    leg = ((width or s.top_width) - w) / 2
+    t, stem = b.thickness, b.leg_web - b.thickness
+    out, up = 2 * leg * t, 2 * stem * t
+    return {
+        "A": out + up,
+        "y": (out * t / 2 + up * (t + stem / 2)) / (out + up),
+        "Iy": (t * ((2 * leg + w) ** 3 - w**3) + stem * ((2 * t + w) ** 3 - w**3))
+        / 12,
+    }
+
+
+def built_up_torsion(s: Section, top_width=None, bottom_width=None) -> dict:
+    """Iy, J, Cw of a web plate with four angles (mm).
+
+    J = Σ b t³/3 of the five pieces, as if they were not connected: lower bound
+    for riveted parts. Cw = h'² Iyt Iyb/(Iyt + Iyb), h' between the centroids of
+    the flange angles.
+    """
+    b, w = s.built_up, s.web_thickness
+    top, bottom = angle_pair(s, top_width), angle_pair(s, bottom_width)
+    plate = s.depth - b.gap_top - b.gap_bottom
+    ho = s.depth - top["y"] - bottom["y"]
+    return {
+        "plate": plate,
+        "Iy": top["Iy"] + bottom["Iy"] + plate * w**3 / 12,
+        "Iy_top": top["Iy"],
+        "Iy_bot": bottom["Iy"],
+        "J": ((top["A"] + bottom["A"]) * b.thickness**2 + plate * w**3) / 3,
+        "ho": ho,
+        "Cw": ho**2 * top["Iy"] * bottom["Iy"] / (top["Iy"] + bottom["Iy"]),
+        "Acf_top": top["A"],
+        "Acf_bot": bottom["A"],
+    }
+
+
+def web_edges(s: Section):
+    """Distance from the top and from the bottom of the steel to the lines that
+    bound the web in compression: rivet lines of a built-up girder (10.9.2.3
+    c), inside faces of the flanges of a welded one."""
+    if is_built_up(s):
+        return s.built_up.rivet_line, s.built_up.rivet_line
+    return s.top_thickness, s.bottom_thickness
+
+
 def _plates(s: Section):
-    """(width, thickness, centroid y) of bottom flange, web, top flange."""
+    """(width, thickness, centroid y) of bottom flange, web, top flange, or of
+    the bands of a built-up girder from the bottom up."""
+    if is_built_up(s):
+        return [(b, t, s.depth - z0 - t / 2) for _, b, t, z0 in bands(s)[::-1]]
     d, bt, tt, tw, bb, tb = (
         s.depth,
         s.top_width,
@@ -93,12 +181,23 @@ def steel_properties(s: Section, fy: float = 345.0, y3: float | None = None) -> 
     parts = [(b * t, y, b * t**3 / 12) for b, t, y in plates]
     area, ybar, ix = _combine(parts)
     d = s.depth
-    (bb, tb, _), (tw, hw, _), (bt, tt, _) = plates
-    iy = (tb * bb**3 + hw * tw**3 + tt * bt**3) / 12
-    j = (bb * tb**3 + hw * tw**3 + bt * tt**3) / 3
-    iyt, iyb = tt * bt**3 / 12, tb * bb**3 / 12
-    h_flanges = d - tt / 2 - tb / 2  # h', distance between flange centroids
-    cw = h_flanges**2 * iyt * iyb / (iyt + iyb)
+    tb, tw = s.bottom_thickness, s.web_thickness
+    if is_built_up(s):
+        # v1.07: outstanding leg b/t (full leg, 10.9.2.2 b) and web between
+        # the rivet lines (10.9.2.3 c).
+        torsion = built_up_torsion(s)
+        iy, j, cw = torsion["Iy"], torsion["J"], torsion["Cw"]
+        h_flanges = torsion["ho"]
+        top_ratio = bottom_ratio = s.built_up.leg_out / s.built_up.thickness
+        hw = d - sum(web_edges(s))
+    else:
+        (bb, tb, _), (tw, hw, _), (bt, tt, _) = plates
+        iy = (tb * bb**3 + hw * tw**3 + tt * bt**3) / 12
+        j = (bb * tb**3 + hw * tw**3 + bt * tt**3) / 3
+        iyt, iyb = tt * bt**3 / 12, tb * bb**3 / 12
+        h_flanges = d - tt / 2 - tb / 2  # h', distance between flange centroids
+        cw = h_flanges**2 * iyt * iyb / (iyt + iyb)
+        top_ratio, bottom_ratio = bt / (2 * tt), bb / (2 * tb)
     zx, ypna = _plastic(s)
     root = math.sqrt(fy)
 
@@ -113,7 +212,8 @@ def steel_properties(s: Section, fy: float = 345.0, y3: float | None = None) -> 
         (k for k, limit in zip((1, 2, 3), WEB_LIMITS) if web_ratio <= limit / root),
         4,
     )
-    dc = d - ybar - tt  # web depth in compression, steel alone, positive moment
+    # Web depth in compression, steel alone, positive moment.
+    dc = d - ybar - web_edges(s)[0]
     points = {"S2": d, "S4": tb, "S5": 0.0}
     if y3 is not None:
         points["S3"] = ybar - y3  # y measured down from the elastic neutral axis
@@ -132,8 +232,8 @@ def steel_properties(s: Section, fy: float = 345.0, y3: float | None = None) -> 
         "Zx": zx,
         "PNA_from_bottom": ypna,
         "classes": {
-            "top_flange": (bt / (2 * tt), flange_class(bt / (2 * tt))),
-            "bottom_flange": (bb / (2 * tb), flange_class(bb / (2 * tb))),
+            "top_flange": (top_ratio, flange_class(top_ratio)),
+            "bottom_flange": (bottom_ratio, flange_class(bottom_ratio)),
             "web": (web_ratio, web_class),
             "web_2dc": (2 * dc / tw, 2 * dc / tw > 1900 / root),
         },
@@ -335,7 +435,7 @@ def negative_properties(s: Section, c: CompositeSlab, girder: dict) -> dict:
         "ratio": inertia / girder["Ix"],
     }
     if g["kind"] == "girder":
-        dc = ybar - s.bottom_thickness
+        dc = ybar - web_edges(s)[1]
         root = math.sqrt(c.fy)
         out["web_2dc"] = (
             2 * dc / s.web_thickness,

@@ -73,18 +73,21 @@ document.addEventListener('click',e=>{
  if(b.dataset.imposed){model.thermal.imposed=b.dataset.imposed;renderInputs();changed();return}
  if(b.dataset.mode&&typeof stPeekHide==='function')stPeekHide();
  if(b.dataset.mode){model.load_mode=b.dataset.mode;$$('[data-mode]').forEach(el=>el.classList.toggle('active',el===b));renderInputs();changed();return}
- if(b.dataset.spans){const n=Number(b.dataset.spans),haunched=model.nonprismatic&&model.sections.length>1&&isDefaultHaunches(model.spans.length);while(model.spans.length<n)model.spans.push(clone(model.spans.at(-1)));model.spans.length=n;model.supports=Array.from({length:n+1},(_,i)=>model.supports[i]||'roller');[0,n].forEach(k=>{if(model.supports[k]==='split')model.supports[k]='roller';});model.support_springs=Array.from({length:n+1},(_,i)=>model.supports[i]==='spring'?(model.support_springs?.[i]||defaultSpring(i)):0);if(!model.supports.includes('spring'))model.support_springs=[];model.dead=model.dead.filter(d=>d.span<n);if(haunched)defaultHaunches(n).forEach((zones,i)=>{model.spans[i].zones=zones});renderInputs();changed();return}
+ if(b.dataset.spans){const n=Number(b.dataset.spans),haunched=model.nonprismatic&&model.sections.length>1&&isDefaultHaunches(model.spans.length);while(model.spans.length<n)model.spans.push(clone(model.spans.at(-1)));model.spans.length=n;model.supports=Array.from({length:n+1},(_,i)=>model.supports[i]||'roller');[0,n].forEach(k=>{if(model.supports[k]==='split')model.supports[k]='roller';});model.support_springs=Array.from({length:n+1},(_,i)=>model.supports[i]==='spring'?(model.support_springs?.[i]||defaultSpring(i)):0);if(!model.supports.includes('spring'))model.support_springs=[];trimDeadSpans(n);if(haunched)defaultHaunches(n).forEach((zones,i)=>{model.spans[i].zones=zones});renderInputs();changed();return}
  if(b.id==='reset'){qbAskReset();return}
+ if(b.dataset.deadSpan!==undefined){const [i,j]=b.dataset.deadSpan.split(',');toggleDeadSpan(Number(i),j);return}
+ if(b.dataset.sectionSpan!==undefined){const [i,j]=b.dataset.sectionSpan.split(',');assignSectionSpan(Number(i),j);return}
+ if(b.dataset.spanPick!==undefined){const [kind,i]=b.dataset.spanPick.split(',');toggleSpanPick(kind,Number(i));return}
  if(b.id==='add-section'){const s=clone(model.sections.at(-1));s.name='S'+(model.sections.length+1);model.sections.push(s);renderInputs();changed();return}
  if(b.dataset.removeSection!==undefined){const i=Number(b.dataset.removeSection);if(sectionInUse(i)){showError(t('deleteSectionHelp'),true);return}
   // v0.9.8: zones are inactive while the girder is prismatic: forget them.
   if(!model.nonprismatic)model.spans.forEach(s=>{s.zones=[];});
-  model.sections.splice(i,1);if(Array.isArray(model.resistance?.types))model.resistance.types.splice(i,1);model.spans.forEach(s=>{if(s.section>i)s.section--;s.zones.forEach(z=>{if(z.section>i)z.section--;if(z.end_section>i)z.end_section--})});renderInputs();changed();return}
+  spanPick=null;model.sections.splice(i,1);if(Array.isArray(model.resistance?.types))model.resistance.types.splice(i,1);model.spans.forEach(s=>{if(s.section>i)s.section--;s.zones.forEach(z=>{if(z.section>i)z.section--;if(z.end_section>i)z.end_section--})});renderInputs();changed();return}
  if(b.dataset.addZone!==undefined){const zones=model.spans[Number(b.dataset.addZone)].zones,last=zones.at(-1),previous=zones.length>1?zones.at(-2).end:0;last.end=(previous+1)/2;zones.push({...clone(last),end:1});renderInputs();changed();return}
  if(b.dataset.removeZone!==undefined){const [i,j]=b.dataset.removeZone.split(',').map(Number);const z=model.spans[i].zones;z.splice(j,1);z.at(-1).end=1;renderInputs();changed();return}
  if(b.id==='add-slab-weight'){const s=model.sections.find(q=>['girder','nebt'].includes(q.kind)&&q.composite&&q.composite.enabled);if(!s)return;const c=s.composite,top=s.kind==='nebt'?1200:s.top_width,w=c.unit_weight*(c.effective_width*c.slab_thickness+top*c.haunch)/1e6;model.dead.push({name:t('slabWeightName'),w:Math.round(w*100)/100,factor:1,span:-1,start:0,end:1,stage:'steel'});renderInputs();changed();return}
  if(b.id==='add-dead'){model.dead.push({name:t('permanentName')+' '+(model.dead.length+1),w:5,factor:1,span:-1,start:0,end:1,stage:'3n'});renderInputs();changed();return}
- if(b.dataset.removeDead!==undefined){model.dead.splice(Number(b.dataset.removeDead),1);renderInputs();changed();return}
+ if(b.dataset.removeDead!==undefined){spanPick=null;model.dead.splice(Number(b.dataset.removeDead),1);renderInputs();changed();return}
  if(b.dataset.critical!==undefined){inspectCase(Number(b.dataset.critical),b.dataset.sense);return}
  if(b.dataset.display==='delta'){deltaMode=true;restoreEnvelope();return}
  if(b.dataset.display==='envelope'||b.id==='restore'){deltaMode=false;restoreEnvelope();return}

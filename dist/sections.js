@@ -17,6 +17,8 @@ function qbGirder(s){
 function qbGirderSvg(s,X,Y,cls='sp-steel'){
  const g=qbGirder(s),poly=pts=>`<polygon points="${pts.map(([x,y])=>`${X(x)},${Y(y)}`).join(' ')}" class="${cls}"/>`;
  if(g.kind==='nebt'){const h=g.depth,r=[[405,0],[405,180],[90,330],[90,h-230],[600,h-90],[600,h]];return poly([...r,...r.slice().reverse().map(([x,y])=>[-x,y])]);}
+ // v1.07: web plate + 4 angles, with the rivet lines.
+ if(builtUp(s)){const q=builtUpShapes(s,X,Y,1.4,1.2);return `<polygon points="${q.web}" class="${cls}"/>${q.angles.map(p=>`<polygon points="${p}" class="${cls} sp-angle"/>`).join('')}${q.rivets.map(r=>`<line x1="${r.x0-3}" x2="${r.x1+3}" y1="${r.y}" y2="${r.y}" class="sp-rivet"/>`).join('')}`;}
  const d=s.depth,tw=Math.max(s.web_thickness,1),rect=(w,y0,y1)=>poly([[-w/2,y0],[w/2,y0],[w/2,y1],[-w/2,y1]]);
  return rect(s.bottom_width,0,s.bottom_thickness)+rect(tw,s.bottom_thickness,d-s.top_thickness)+rect(s.top_width,d-s.top_thickness,d);
 }
@@ -51,8 +53,8 @@ function renderSectionDialog(){
  const c=s.composite,nebt=s.kind==='nebt',steel=['girder','nebt'].includes(s.kind)&&c,neg=spRegionOf(c)==='negative',slab=!!(c&&c.enabled);
  let left='';
  if(steel)left+=`<div class="sp-region"><div class="segmented" role="group" aria-label="${t('spRegion')}"><button data-sp-region="positive" class="${neg?'':'active'}" aria-pressed="${!neg}">${t('spPos')}</button><button data-sp-region="negative" class="${neg?'active':''}" aria-pressed="${neg}">${t('spNegR')}</button></div><p class="help">${t(neg?'spNegHelp':'spPosHelp')}</p></div>`;
- left+=`<h3>${t(nebt?'spGirderNebt':'spSteel')} · ${esc(s.name)}</h3>`;
- left+=steel&&nebt?`<div class="sp-grid">${select('nebtType',`sections.${spIndex}.nebt`,s.nebt||'NEBT1400',Object.keys(NEBT_DATA).map(k=>[k,`${k.replace('NEBT','NEBT ')} · h ${NEBT_DATA[k].h} mm`]))}${field('E',`sections.${spIndex}.E`,s.E,'',{min:.1,max:1000})}</div><p class="help">${t('spNebtHelp')}</p>`:steel?`<div class="sp-grid">${['depth','web_thickness','top_width','top_thickness','bottom_width','bottom_thickness'].map(k=>field(k,`sections.${spIndex}.${k}`,s[k],'',{min:.1,max:20000})).join('')}${field('E',`sections.${spIndex}.E`,s.E,'',{min:.1,max:1000})}${spField('spFy','fy',c.fy,{min:1,max:1000})}</div>`:`<p class="help">${t('spNotGirder')}</p>`;
+ left+=`<h3>${t(nebt?'spGirderNebt':'spSteel')} · ${esc(s.name)}${builtUp(s)?` · ${t('riveted')}`:''}</h3>`;
+ left+=steel&&nebt?`<div class="sp-grid">${select('nebtType',`sections.${spIndex}.nebt`,s.nebt||'NEBT1400',Object.keys(NEBT_DATA).map(k=>[k,`${k.replace('NEBT','NEBT ')} · h ${NEBT_DATA[k].h} mm`]))}${field('E',`sections.${spIndex}.E`,s.E,'',{min:.1,max:1000})}</div><p class="help">${t('spNebtHelp')}</p>`:steel&&builtUp(s)?`${builtUpFields(s,spIndex)}<div class="sp-grid">${field('E',`sections.${spIndex}.E`,s.E,'',{min:.1,max:1000})}${spField('spFy','fy',c.fy,{min:1,max:1000})}</div>`:steel?`<div class="sp-grid">${['depth','web_thickness','top_width','top_thickness','bottom_width','bottom_thickness'].map(k=>field(k,`sections.${spIndex}.${k}`,s[k],'',{min:.1,max:20000})).join('')}${field('E',`sections.${spIndex}.E`,s.E,'',{min:.1,max:1000})}${spField('spFy','fy',c.fy,{min:1,max:1000})}</div>`:`<p class="help">${t('spNotGirder')}</p>`;
  if(steel){
   const ys=[['steel','spYsteel']].concat(slab?(neg?[['neg','spYneg']]:[['3n','spY3n'],['1n','spY1n']]):[]);
   left+=`<h3>${t('spYHead')}</h3><div class="sp-grid">${ys.map(([k,label])=>spField(label,'y_'+k,spY(c,k),{min:.001,max:15000})).join('')}</div>`;
@@ -99,7 +101,7 @@ function spRenderResults(){
  const cls=st.classes,lim=st.limits;if(cls){
  const cl=(label,[ratio,k],limits)=>`<tr><th>${label}</th><td>${fmt(ratio,1)}</td><td class="sp-class sp-class-${k}">${t('spClass')} ${k}</td><td><small>${limits.map(v=>fmt(v,1)).join(' / ')}</small></td></tr>`;
  const dc=(label,[ratio,reduced])=>`<tr><th>${label}</th><td>${fmt(ratio,1)}</td><td class="sp-class ${reduced?'sp-class-4':'sp-class-1'}">${reduced?t('spReduced'):t('spOk')}</td><td><small>${fmt(lim.web[2],1)}</small></td></tr>`;
- h+=`<h3>${t('spClasses')}</h3><table class="sp-table sp-classes"><tbody>${cl(t('spTopFlange'),cls.top_flange,lim.flange)}${cl(t('spBottomFlange'),cls.bottom_flange,lim.flange)}${cl(t('spWeb'),cls.web,lim.web)}${neg&&ng?dc(t('spWeb2dcNeg'),ng.web_2dc):dc(t('spWeb2dc'),cls.web_2dc)}</tbody></table>`;}
+ h+=`<h3>${t('spClasses')}</h3><table class="sp-table sp-classes"><tbody>${cl(t(builtUp(s)?'buTopLeg':'spTopFlange'),cls.top_flange,lim.flange)}${cl(t(builtUp(s)?'buBottomLeg':'spBottomFlange'),cls.bottom_flange,lim.flange)}${cl(t(builtUp(s)?'buWeb':'spWeb'),cls.web,lim.web)}${neg&&ng?dc(t('spWeb2dcNeg'),ng.web_2dc):dc(t('spWeb2dc'),cls.web_2dc)}</tbody></table>`;}
  // v0.9.99: the analysis inertia is chosen on the section card (4 types), not here.
  res.innerHTML=h;
 }
@@ -143,7 +145,7 @@ function spSvg(s,data){
  }
  return `<svg viewBox="0 0 ${vw+48} ${vh}" class="sp-svg" role="img" aria-label="${t('spTitle')}"><defs><marker id="sp-arrow" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#5d7d8c"/></marker></defs>${g}</svg>`;
 }
-function sectionPropsChanged(path){if(spIndex!==null&&path.startsWith(`sections.${spIndex}.`)){if(/\.composite\.y_/.test(path))spRenderResults();spRequest();}}
+function sectionPropsChanged(path){if(spIndex!==null&&path.startsWith(`sections.${spIndex}.`)){if(path.endsWith('.gauge_mode'))renderSectionDialog();if(/\.composite\.y_/.test(path))spRenderResults();spRequest();}}
 document.addEventListener('click',e=>{
  const open=e.target.closest('[data-section-props]');if(open){openSectionProps(Number(open.dataset.sectionProps));return;}
  if(e.target.closest('[data-sp-close]')){spApply(spIndex);$('#section-dialog')?.close();return;}
@@ -176,7 +178,7 @@ Object.assign(words.en,{stComp:'Compression',stTens:'Tension',stNotSteel:'Stress
 let stIndex=null,stData=null,stToken=0,stTimer=null;
 // v0.9.6: the stage is chosen per permanent load (Loads); the key follows
 // the loads, so changing a stage refreshes the cache.
-const stLoadsKey=()=>JSON.stringify(model.dead.map(d=>[d.w,d.factor,d.span,d.start,d.end,d.stage||'3n']));
+const stLoadsKey=()=>JSON.stringify(model.dead.map(d=>[d.w,d.factor,d.spans??d.span,d.start,d.end,d.stage||'3n']));
 const ST_HIDDEN=new Set(['slab_top','slab_bottom','bar_bottom']);
 const ST_KINDS=['girder','nebt'];
 function stDialog(){

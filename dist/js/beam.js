@@ -39,7 +39,7 @@ function renderBeam() {
  });
  if(['dead','both'].includes(model.load_mode))model.dead.forEach(load=>{
   if(!load.w)return;
-  model.spans.forEach((s,i)=>{if(load.span!==-1&&load.span!==i)return;const a=starts[i]+s.length*load.start,b=starts[i]+s.length*load.end;
+  model.spans.forEach((s,i)=>{if(!deadOnSpan(load,i))return;const a=starts[i]+s.length*load.start,b=starts[i]+s.length*load.end;
    svg+=`<line x1="${xp(a)}" x2="${xp(b)}" y1="42" y2="42" stroke="#7aabb9"/>`;
    for(let x=a;x<=b;x+=(b-a)/Math.max(2,Math.round((b-a)/total*24)))svg+=`<line x1="${xp(x)}" x2="${xp(x)}" y1="42" y2="61" stroke="#7aabb9" marker-end="url(#dl-arrow)"/>`;
   });
@@ -56,7 +56,7 @@ function renderBeam() {
   const front=Math.min(total*.78,Math.max(offsets.at(-1)+total*.12,total*.6));
   const axles=snap&&display==='snapshot'?snap.axles:display==='influence'&&influenceData?.governing_max?influenceData.governing_max.axles:weights.map((w,i)=>({x:front-offsets[i],load:w,id:i+1})).filter(a=>a.x>=0&&a.x<=total);
   const loadScale=35/Math.max(...displayWeights);const labels=[];
-  axles.forEach(a=>{const special=snap?.record.case==='hl93_two_trucks',shownLoad=(special?([35,145,145][(a.id-1)%3]*.9*qbAxleFactorAt(a.x)):model.live.axle_per_span?weights[a.id-1]*visualAxleFactor(undefined,a.x):displayWeights[a.id-1]),y=61-shownLoad*loadScale;const labelX=Math.max(18,Math.min(beamWidth()-18,xp(a.x))),labelWidth=String(Math.round(shownLoad)).length*7+8;let labelY=y-5;while(labels.some(b=>Math.abs(labelX-b.x)<(labelWidth+b.w)/2&&Math.abs(labelY-b.y)<13))labelY-=14;labels.push({x:labelX,y:labelY,w:labelWidth});svg+=`<line class="axle-arrow" data-load="${shownLoad}" x1="${xp(a.x)}" x2="${xp(a.x)}" y1="${y}" y2="61" stroke="#ecb46a" stroke-width="1.6" marker-end="url(#arrow)"/><text x="${labelX}" y="${labelY}" text-anchor="middle" font-size="12" fill="#ffd49a">${fmt(shownLoad,0)}</text>`});
+  axles.forEach(a=>{const special=snap?.record.case==='hl93_two_trucks',shownLoad=special?[35,145,145][(a.id-1)%3]*.9:displayWeights[a.id-1],y=61-shownLoad*loadScale;const labelX=Math.max(18,Math.min(beamWidth()-18,xp(a.x))),labelWidth=String(Math.round(shownLoad)).length*7+8;let labelY=y-5;while(labels.some(b=>Math.abs(labelX-b.x)<(labelWidth+b.w)/2&&Math.abs(labelY-b.y)<13))labelY-=14;labels.push({x:labelX,y:labelY,w:labelWidth});svg+=`<line class="axle-arrow" data-load="${shownLoad}" x1="${xp(a.x)}" x2="${xp(a.x)}" y1="${y}" y2="61" stroke="#ecb46a" stroke-width="1.6" marker-end="url(#arrow)"/><text x="${labelX}" y="${labelY}" text-anchor="middle" font-size="12" fill="#ffd49a">${fmt(shownLoad,0)}</text>`});
  }
  if(model.load_mode==='thermal')svg+=imposedBeamBand(xp,total);
  starts.forEach((x,i)=>{
@@ -80,8 +80,27 @@ function renderBeam() {
   // Hinge (moment release) next to a simple span: open circles on the deck axis.
   [[model.spans[i-1],-1],[model.spans[i],1]].forEach(([s,side])=>{if(s?.simple)svg+=`<circle class="hinge" cx="${X+side*6}" cy="65" r="3.6" fill="#17374b" stroke="#ffd49a" stroke-width="1.6"/>`;});
  });
+ svg+=spanPickOverlay(starts,xp);
  $('#beam').innerHTML=svg;$('#beam').setAttribute('aria-label',t('beamLoads'));
- const qbCaption=model.load_mode==='thermal'?imposedCaption():model.load_mode==='dead'?t('deadOnly')+(selfWeightIntervals().length?` · ${t('selfWeightIncluded')}`:''):(snap&&display==='snapshot'?`${snap.record.case==='hl93_two_trucks'?t('twoTruckCase'):vehicleName()} · ${t('nominalTruck')}`:`${vehicleName()} · ${t('nominalTruck')}`)+(result?.ft&&model.load_mode!=='dead'?` · <span class="axle-caption">${t('axleCaption')} · ${t(result.ft.girder==='interior'?'interiorGirder':'exteriorGirder')} · ${t(result.ft.state==='ULS'?'ulsState':'flsState')}${['slab','voided_slab'].includes(model.distribution?.bridge_type)?` · ${t('perMetre')}`:''}</span>`:'');
+ renderAxleNote();
+}
+Object.assign(words.fr,{rawAxles:'Essieux bruts (kN)',laneReduced:'cas voie ×{p} %',axleRange:'Facteur d’essieu ×{a} à {b} selon la travée'});
+Object.assign(words.en,{rawAxles:'Raw axle loads (kN)',laneReduced:'lane case ×{p} %',axleRange:'Axle factor ×{a} to {b} by span'});
+// v1.07: the axle values of the sketch are raw; the factor in use (manual, per
+// span, or FT) is written once above it.
+function axleNote(){
+ const pick=spanPickTarget();if(pick)return t(spanPick.kind==='dead'?'pickLoad':'pickSection').replace('{n}',pick.name||'');
+ if(!['live','both'].includes(model.load_mode)||view==='modes'||!vehiclePattern().weights.length)return '';
+ const l=model.live,out=[t('rawAxles')],lane=visualAxleFactor(),d=model.distribution;
+ if(lane!==1)out.push(t('laneReduced').replace('{p}',fmt(lane*100,0)));
+ if(typeof axleApplied==='function'&&axleApplied())out.push(`${t('axleCaption')} · ${t(d.girder==='interior'?'interiorGirder':'exteriorGirder')}`);
+ else if(l.source!=='pedestrian'){const f=l.axle_per_span?qbAxleFactors().map(Number):[l.axle_factor??1];if(f.some(v=>v!==1))out.push(f.every(v=>v===f[0])?`${t('axleFactor')} ×${fmt(f[0],2)}`:t('axleRange').replace('{a}',fmt(Math.min(...f),2)).replace('{b}',fmt(Math.max(...f),2)));}
+ return out.join(' · ');
+}
+function renderAxleNote(){
+ const head=$('.structure-heading');if(!head)return;let note=$('#axle-note');
+ if(!note){note=document.createElement('span');note.id='axle-note';head.prepend(note);}
+ note.textContent=axleNote();
 }
 function imposedBeamBand(xp,total){
  const k=imposedKind(),th=model.thermal,x=xp(0),w=xp(total)-xp(0);
@@ -124,6 +143,7 @@ function beamInsetContent(sec,x,compact){
  if(c)g+=`<rect x="${X(-bw/2)}" y="${y(total)}" width="${bw*k}" height="${Math.max(1.5,c.slab_thickness*k)}" fill="#d9c592" fill-opacity=".85" stroke="#c9b37e" stroke-width=".8"/>`;
  if(c&&c.haunch>0){const fw=sec.kind==='nebt'?1200:sec.top_width;g+=`<rect x="${X(-fw/2)}" y="${y(depth+c.haunch)}" width="${fw*k}" height="${Math.max(1,c.haunch*k)}" fill="#d9c592" fill-opacity=".85" stroke="#c9b37e" stroke-width=".6"/>`;}
  if(sec.kind==='nebt'){const h=depth,R=[[600,0],[600,85],[90,135],[90,h-320],[405,h-100],[405,h]],pts=[...R,...R.slice().reverse().map(([u,v])=>[-u,v])].map(([u,v])=>`${X(u).toFixed(1)},${y(depth-v).toFixed(1)}`).join(' ');g+=`<polygon points="${pts}" fill="#2b5967" stroke="#73d8bd" stroke-width="1"/>`;}
+ else if(builtUp(sec)){const q=builtUpShapes(sec,X,y,1.7,1.4);g+=`<polygon points="${q.web}" fill="#2b5967" stroke="#73d8bd" stroke-width=".6"/>${q.angles.map(p=>`<polygon points="${p}" fill="#73d8bd" stroke="#a2f1d5" stroke-width=".4"/>`).join('')}`;}
  else{const tt=Math.max(1.6,sec.top_thickness*k),tb=Math.max(1.6,sec.bottom_thickness*k),tw=Math.max(1.2,sec.web_thickness*k),yt=y(depth),yb=y(0);g+=`<path d="M${X(-sec.top_width/2)} ${yt}h${sec.top_width*k}v${tt}H${dx+tw/2}V${yb-tb}H${X(sec.bottom_width/2)}v${tb}H${X(-sec.bottom_width/2)}v${-tb}H${dx-tw/2}V${yt+tt}H${X(-sec.top_width/2)}Z" fill="#2b5967" stroke="#73d8bd" stroke-width="1"/>`;}
  return g;
 }

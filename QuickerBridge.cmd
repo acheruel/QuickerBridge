@@ -1,2 +1,2 @@
 @echo off
-start "" "%~dp0QuickerBridge-v1.06-2026-12-23.html"
+start "" "%~dp0QuickerBridge-v1.07-2026-12-24.html"

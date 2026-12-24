@@ -10,7 +10,7 @@ from .version import APP_VERSION
 
 
 FORMAT = "QuickerBridgeProject"
-SCHEMA_VERSION = 20
+SCHEMA_VERSION = 21
 MAX_PROJECT_BYTES = 1024 * 1024
 
 
@@ -118,7 +118,7 @@ def validate_project(text: str) -> dict:
                     ):
                         raise ValueError("project.legacy_taper")
         raw["schema_version"] = SCHEMA_VERSION
-    elif version in (2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19):
+    elif 2 <= version < SCHEMA_VERSION:
         # v0.4 files: zones without ``plates`` keep the start-section
         # convention, which is the default. Pin/roller supports are unchanged.
         raw["schema_version"] = SCHEMA_VERSION
@@ -143,6 +143,9 @@ def validate_project(text: str) -> dict:
         # Schema 18 (v1.04): one axle factor for every span and no controlled
         # speed (models.LiveLoad defaults, v1.05).
         # Schema 19 (v1.05): no drawn section (v1.06).
+        # Schema 20 (v1.06): no built-up girder, automatic mesh of the drawn
+        # sections, Ft = 0 in the end panels (models defaults, v1.07: the only
+        # change of result, required by S6-25 10.10.5.1).
     elif version != SCHEMA_VERSION:
         raise ValueError("project.version")
     return ProjectFile.model_validate(raw).model_dump(mode="json")

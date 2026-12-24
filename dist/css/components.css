@@ -106,3 +106,18 @@
 /* v0.9: the Δ switch stays next to the display modes, whatever the legend text */
 .display-left{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .display-controls #legend{margin-left:auto}
+
+/* v1.07: spans as chips (permanent loads, sections) and choice on the sketch. */
+.span-chips{display:flex;flex-wrap:wrap;gap:5px}
+.span-chip{min-width:38px;min-height:30px;padding:4px 9px;border:1px solid var(--line);border-radius:15px;background:#fff;color:var(--muted);font-weight:600;font-size:.8125rem;line-height:1.2}
+.span-chip:hover{border-color:var(--teal);color:var(--teal)}
+.span-chip.implied{border-color:#9fcfc9;background:#eaf6f4;color:var(--teal)}
+.span-chip.on,.span-chip.on:hover{background:var(--teal);border-color:var(--teal);color:#fff}
+.span-chip.zones{border-style:dashed}
+.span-chip small{margin-left:4px;font-size:.6875rem;font-weight:400}
+.span-pick-button{min-width:32px;min-height:30px;padding:2px 7px;border:1px dashed var(--line);border-radius:15px;background:transparent;color:var(--muted);font-size:1rem;line-height:1}
+.span-pick-button.on,.span-pick-button.on:hover{border:1px solid #c98a2b;background:#fff3df;color:#8a5a10}
+.span-pick{fill:#ffffff;fill-opacity:.05;stroke:#a9c3cf;stroke-dasharray:4 4;cursor:pointer}
+.span-pick:hover{fill-opacity:.16}
+.span-pick.on{fill:#3fd0b4;fill-opacity:.2;stroke:#73d8bd;stroke-width:1.6;stroke-dasharray:none}
+@media (pointer:coarse){.span-chip,.span-pick-button{min-height:38px;min-width:44px}}

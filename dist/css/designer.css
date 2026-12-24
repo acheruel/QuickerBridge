@@ -8,8 +8,11 @@ dialog.designer-dialog[open]{display:flex;flex-direction:column;height:calc(100v
 .ds-body h3{margin:14px 0 6px;font-size:.74rem;letter-spacing:.06em;text-transform:uppercase;color:#4f6f7e}
 .ds-side,.ds-results{min-height:0;overflow:auto;scrollbar-width:thin;padding-right:4px}
 .ds-side .help{font-size:.75rem;margin:6px 0}
-.ds-section-row{display:grid;grid-template-columns:minmax(0,1fr) 34px 34px;gap:6px;margin-bottom:8px}
+.ds-section-row{display:grid;grid-template-columns:minmax(0,1fr) 34px 34px 34px;gap:6px;margin-bottom:8px}
 .ds-section-row button{padding:0;font-size:1.05rem}
+.ds-section-row button{display:grid;place-items:center}
+.ds-section-row svg{width:16px;height:16px}
+.ds-from{width:100%;margin-bottom:8px}
 .ds-name{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center;margin:0 0 8px}
 .ds-name>span{margin:0}
 .ds-examples{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fbfcfd}
@@ -103,6 +106,35 @@ dialog.designer-dialog[open]{display:flex;flex-direction:column;height:calc(100v
 .ds-table .ds-group th{padding:8px 6px 2px;font-size:.75rem;font-weight:650;color:var(--navy);background:#fff;border-bottom:1px solid #b9cad3}
 .ds-foot #ds-note{flex:1 1 auto;max-width:none}
 .ds-foot button{white-space:nowrap}
+/* v1.07 — element size, alignment and contact, slab on girders, export */
+.ds-size input{width:74px;min-height:30px;padding:3px 6px;font-size:.8125rem}
+.ds-size input{text-align:right}
+.ds-size input[aria-invalid="true"]{border-color:#ba3838;background:#fff6f5}
+.ds-size button{padding:4px 8px;font-size:.75rem}
+#ds-mesh-info{white-space:nowrap;font-variant-numeric:tabular-nums;margin-left:auto}
+.ds-parts em{font-style:normal;font-size:.6875rem;font-weight:600;color:#a0531c}
+.ds-multi{margin-top:8px}
+.ds-shape.ds-is-ref{stroke:#c2661f;stroke-width:2.4;stroke-dasharray:7 3}
+.ds-arrange,.ds-slab{margin-top:14px;padding:0 12px 12px;border:1px solid var(--line);border-radius:9px;background:#fbfcfd}
+.ds-arrange .field>span,.ds-slab .field>span{font-size:.75rem;line-height:1.25;margin-bottom:3px}
+.ds-slab .field{margin-top:0}
+.ds-slab .sp-grid{gap:8px 10px;margin-bottom:8px}
+.ds-slab input:not([type="checkbox"]),.ds-slab select,.ds-arrange select{min-height:32px}
+.ds-align{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:8px}
+.ds-align button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px 5px;font-size:.6875rem;font-weight:500;line-height:1.15}
+.ds-align button:hover{border-color:var(--teal);background:#eef8f4}
+.ds-align svg{width:18px;height:18px;color:#27566a}
+.ds-glue{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:6px}
+.ds-glue-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;font-size:.8125rem}
+.ds-girders{display:grid;gap:5px;margin-top:8px}
+.ds-girders>div{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:5px}
+.ds-girders button{padding:5px 8px;font-size:.75rem;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ds-girders button.active{border-color:var(--teal);background:#eef8f4}
+.ds-girders small{color:var(--muted);font-weight:400}
+.ds-girders select{font-size:.75rem;padding:3px 6px}
+.ds-link{border:0;background:none;padding:2px 0;color:var(--teal);font-size:.75rem;text-decoration:underline}
+.ds-export{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.ds-export select{width:auto;max-width:250px;min-height:34px;font-size:.8125rem}
 @media(max-width:1180px){
   .ds-body{grid-template-columns:270px minmax(0,1fr) 290px;gap:10px;padding:10px 10px 0}
   .ds-tools .segmented button span{display:none}
@@ -116,4 +148,52 @@ dialog.designer-dialog[open]{display:flex;flex-direction:column;height:calc(100v
   .ds-side,.ds-results{overflow:visible}
   .ds-foot{flex-wrap:wrap}
   .ds-foot #ds-note{flex-basis:100%}
+}
+/* Phone: full-screen sheet; the drawing stays in view, the lists scroll. The
+   page behind is clipped, otherwise a page wider than the screen would make
+   the sheet wider too. */
+html.ds-lock,html.ds-lock body{overflow:hidden}
+dialog.designer-dialog.ds-sheet[open]{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;width:100%;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);border:0;border-radius:0;overflow:hidden;box-shadow:none}
+.ds-sheet>.sp-head{cursor:default;padding:8px 12px}
+.ds-sheet>.sp-head small{display:none}
+.ds-sheet>.sp-notes{display:none}
+.ds-sheet>.ds-body{display:flex;flex-direction:column;gap:12px;overflow:auto;overscroll-behavior:contain;padding:0 12px 12px}
+.ds-sheet .ds-body>*{flex:none;min-height:max-content}
+.ds-sheet .ds-stage{order:-1;position:sticky;top:0;z-index:3;margin:0 -12px;padding:8px 12px 6px;background:#fff;box-shadow:0 1px 0 var(--line)}
+.ds-sheet .ds-canvas{height:38vh;height:38dvh;min-height:180px;flex:none}
+.ds-sheet .ds-canvas:has(.ds-start){height:62vh;height:62dvh}
+.ds-sheet .ds-side,.ds-sheet .ds-results{overflow:visible;padding-right:0}
+.ds-sheet .ds-parts{max-height:none}
+.ds-sheet .ds-tools{flex-wrap:nowrap;overflow-x:auto;gap:8px;padding-bottom:6px;scrollbar-width:none}
+.ds-sheet .ds-tools>*{flex:none}
+.ds-sheet .ds-gap{display:none}
+.ds-sheet .ds-tools .segmented button span{display:none}
+.ds-sheet button{min-height:40px}
+.ds-sheet .ds-buttons button,.ds-sheet .ds-tools .segmented button{width:42px;height:42px;justify-content:center}
+.ds-sheet .ds-section-row{grid-template-columns:minmax(0,1fr) 42px 42px 42px}
+.ds-sheet .icon-button{min-width:42px}
+.ds-sheet .ds-check{min-height:40px}
+.ds-sheet input[type="checkbox"]{width:20px;height:20px}
+.ds-sheet input:not([type="checkbox"]),.ds-sheet select,.ds-sheet textarea{min-height:40px;font-size:16px}
+.ds-sheet .ds-gallery button,.ds-sheet .ds-add button{overflow-wrap:anywhere;hyphens:auto}
+.ds-sheet .ds-status{flex-wrap:wrap;gap:2px 12px}
+.ds-sheet #ds-coords{display:none}
+.ds-sheet .ds-foot>.sp-ok{align-self:flex-end}
+.ds-sheet .ds-foot{flex-wrap:wrap;gap:6px 8px;padding:8px 12px}
+.ds-sheet .ds-foot #ds-note{flex:1 1 100%;max-height:4.6em;overflow:auto;font-size:.75rem}
+.ds-sheet .ds-foot #ds-note:empty{display:none}
+.ds-sheet .ds-export{flex:1 1 0;flex-wrap:wrap;justify-content:flex-start}
+.ds-sheet .ds-export select{flex:1 1 130px;min-width:0;max-width:none}
+.ds-sheet .ds-export button{flex:1 1 auto}
+@media(max-height:520px){
+  .ds-sheet>.sp-head{padding:2px 12px}
+  .ds-sheet>.ds-body{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);grid-template-rows:max-content max-content;gap:0 12px;align-content:start;overflow:auto}
+  .ds-sheet .ds-stage{grid-row:1/3;grid-column:1;order:0;align-self:start;margin:0;padding:6px 0;box-shadow:none}
+  .ds-sheet .ds-side{grid-area:1/2;height:max-content}
+  .ds-sheet .ds-results{grid-area:2/2;height:max-content}
+  .ds-sheet .ds-canvas,.ds-sheet .ds-canvas:has(.ds-start){height:calc(100vh - 190px);height:calc(100dvh - 190px);min-height:120px}
+  .ds-sheet .ds-status{display:none}
+  .ds-sheet .ds-foot{padding:4px 12px;flex-wrap:nowrap}
+  .ds-sheet .ds-foot #ds-note{flex:1 1 0;max-height:2.8em}
+  .ds-sheet .ds-export{flex:0 1 auto;flex-wrap:nowrap}
 }

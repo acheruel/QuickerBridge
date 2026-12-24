@@ -1,9 +1,9 @@
 {
   "format": "QuickerBridgeProject",
-  "schema_version": 20,
-  "app_version": "1.06",
+  "schema_version": 21,
+  "app_version": "1.07",
   "name": "2 travées acier 34,8 m · CL-750-QC",
-  "saved_at": "2026-12-23T00:00:00Z",
+  "saved_at": "2026-12-24T00:00:00Z",
   "model": {
     "spans": [
       {
@@ -69,6 +69,7 @@
         "web_thickness": 14.0,
         "bottom_width": 600.0,
         "bottom_thickness": 50.0,
+        "built_up": null,
         "composite": {
           "enabled": true,
           "slab_thickness": 225.0,
@@ -110,6 +111,7 @@
         "web_thickness": 14.0,
         "bottom_width": 600.0,
         "bottom_thickness": 50.0,
+        "built_up": null,
         "composite": {
           "enabled": true,
           "slab_thickness": 225.0,
@@ -146,6 +148,7 @@
         "w": 10.0,
         "factor": 1.0,
         "span": -1,
+        "spans": null,
         "start": 0.0,
         "end": 1.0,
         "stage": "3n"
@@ -221,6 +224,7 @@
       "stiffener_spacing": 3000.0,
       "unbraced_length": 6000.0,
       "effects": "both",
+      "end_panel": "free",
       "omega2_auto": false
     },
     "joint": {

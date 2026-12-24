@@ -752,3 +752,26 @@ def test_axle_factors_follow_span_count():
     assert Model.model_validate(data).live.axle_factors == [1.5, 1.2]
     data["live"]["axle_factors"] = [1.5, 1.6, 1.7]
     assert Model.model_validate(data).live.axle_factors == [1.5, 1.6]
+
+
+# --- permanent loads on several spans (v1.07) ------------------------------------
+def test_dead_load_on_several_spans_equals_one_load_per_span():
+    def model(dead):
+        return Model(
+            spans=[Span(length=length) for length in (10, 14, 14, 8)],
+            supports=["pin", "roller", "roller", "roller", "roller"],
+            load_mode="dead",
+            dead=dead,
+        )
+
+    together = model([DeadLoad(w=12, spans=[3, 1, 1], start=0.25, end=0.75)])
+    separate = model([DeadLoad(w=12, span=i, start=0.25, end=0.75) for i in (1, 3)])
+    assert together.dead[0].spans == [1, 3]
+    a, b = analyse(together), analyse(separate)
+    for key in ("V", "M", "D"):
+        assert np.allclose(a["max"][key], b["max"][key], atol=1e-9)
+    assert np.any(np.abs(a["max"]["M"]) > 1)
+    with pytest.raises(ValueError, match="load.span"):
+        model([DeadLoad(spans=[0, 4])])
+    with pytest.raises(ValueError):
+        DeadLoad(spans=[])

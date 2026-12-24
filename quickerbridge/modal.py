@@ -86,7 +86,7 @@ def mass_profile(model: Model):
         if not load.w:
             continue
         for i, span in enumerate(model.spans):
-            if load.span in (-1, i):
+            if load.on_span(i):
                 out.append(
                     (
                         float(starts[i] + load.start * span.length),

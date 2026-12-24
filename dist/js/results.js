@@ -19,7 +19,7 @@ async function calculate(token) {
   $('#status').textContent=t('ready');
   $('#status').classList.remove('busy');$('#charts').classList.remove('stale');$('#excel').disabled=false;
   renderResults();renderBeam();refreshAutoM();
- }catch(e){if(token===revision){window.QBSplash?.done();console.error(e);const known=['thermal.needs_slab','model.nebt_nonprismatic','composite.bars','model.split_end','joint.position','joint.unstable'].find(k=>String(e).includes(k));invalidate(known?t(known):t('invalid'))}}
+ }catch(e){if(token===revision){window.QBSplash?.done();console.error(e);const known=['thermal.needs_slab','model.nebt_nonprismatic','composite.bars','geometry.angles','model.split_end','joint.position','joint.unstable'].find(k=>String(e).includes(k));invalidate(known?t(known):t('invalid'))}}
  finally{calcBusy=false;if(calcPending){calcPending=false;calculate(revision);}}
 }
 function caseText(c) {
