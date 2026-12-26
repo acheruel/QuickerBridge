@@ -354,6 +354,8 @@ def test_schema_15_migration_of_v0997_resistance():
         "unbraced_length": 6000,
         "omega2_auto": False,  # v1.05 (schema 19, default off)
         "end_panel": "free",  # v1.07 (schema 21): 10.10.5.1, Ft = 0 at the ends
+        "end_post_spacing": 0,  # v1.08 (schema 22), used by "post" only
+        "end_post_area": 0,
     }
     assert data["model"]["live"]["evaluation"] == "design"
     assert data["model"]["live"]["road_class"] == "CD"

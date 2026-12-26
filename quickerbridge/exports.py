@@ -354,7 +354,7 @@ def calc_headers(symbol, unit, fr, place, fs=False):
             "k facteur d’essieu (essieux seulement)",
             "FT",
             f"{d} = αD·D ({unit})",
-            f"{l} = αL·FT·[k·(L − Lr) + Lr] ({unit})",
+            f"{l} = αL·FT·k·L ({unit})",
             f"{d} + {l} ({unit})",
             "Cas déterminant",
             "1 + CMD du cas (déjà dans L)",
@@ -369,7 +369,7 @@ def calc_headers(symbol, unit, fr, place, fs=False):
         "k axle factor (axles only)",
         "FT",
         f"{d} = αD·D ({unit})",
-        f"{l} = αL·FT·[k·(L − Lr) + Lr] ({unit})",
+        f"{l} = αL·FT·k·L ({unit})",
         f"{d} + {l} ({unit})",
         "Governing case",
         "1 + DLA of the case (already in L)",
@@ -384,9 +384,10 @@ def decomposition(result):
     (every permanent-load factor and Fs set to 1), the raw live effect L
     (before αL, the axle factor k and FT; dynamic allowance and lane
     fractions included), its distributed part Lr (lane UDL or pedestrians,
-    never amplified by k), the factors and the factored effects. The
+    without dynamic allowance), the factors and the factored effects. The
     factored values are those of the result itself:
-    Md + Ml = the combined envelope, Ml = αL·FT·(k·(L − Lr) + Lr).
+    Md + Ml = the combined envelope, Ml = αL·FT·k·L (k and FT act
+    on the axles and on the lane load alike, v1.08).
     """
     import numpy as np
 
@@ -394,12 +395,12 @@ def decomposition(result):
         axle_scale,
         cached_basis,
         dead_scale,
-        displayed_axle_factor,
         lane_envelope,
         live_scale,
         structure_key,
         vehicle_model,
     )
+    from .distribution import applied as ft_applied
     from .loads import lane_parameters
     from .models import Model
 
@@ -427,10 +428,10 @@ def decomposition(result):
     if model.self_weight.apply:
         factors.add(model.self_weight.factor)
     uniform = factors.pop() if len(factors) == 1 else None
-    ft = live_scale(model, basis)
+    ft = live_scale(model, basis) if ft_applied(model) else None
     ft = np.ones(count) if ft is None else ft
     k = axle_scale(model, basis)
-    k = np.full(count, displayed_axle_factor(model)) if k is None else k
+    k = np.ones(count) if k is None else k
     vm = vehicle_model(model)
     lane = {"min": np.zeros(count), "max": np.zeros(count)}
     if vm is not None:
@@ -473,19 +474,12 @@ def decomposition(result):
                 lr = float(two[j])
             if case == "unloaded":
                 live = 0.0
-            elif abs(alpha_l * fj) < 1e-12:
-                live = lr = None
+            elif abs(alpha_l * fj * kj) < 1e-12:
+                live = lr = None  # the raw effect is not recoverable
             else:
-                before = ml / (alpha_l * fj)
+                live = ml / (alpha_l * fj * kj)
                 if case == "pedestrian":
-                    lr = before
-                axles = before - lr
-                if abs(kj) > 1e-12:
-                    live = axles / kj + lr
-                elif not record.get("axles"):
-                    live = lr
-                else:
-                    live = None  # k = 0: the raw axle effect is not recoverable
+                    lr = live
             out.append(
                 {
                     "D": d,
@@ -884,12 +878,12 @@ def excel_bytes(result, language="en", model=None, info=None):
                 "Calculation sheets / Feuilles de calcul",
                 "D and L raw (unfactored; L includes the dynamic allowance and the "
                 "lane fractions), then αD, αL, k, FT, then Md = αD·D, "
-                "Ml = αL·FT·[k·(L − Lr) + Lr] and Md + Ml (= Stations). k and the "
-                "DLA act on the axles only, never on the distributed load Lr. / "
+                "Ml = αL·FT·k·L and Md + Ml (= Stations). k and FT act on the whole "
+                "live load, axles and distributed load Lr; the DLA on the axles only. / "
                 "D et L bruts (non pondérés; L inclut le CMD et les fractions de "
                 "voie), puis αD, αL, k, FT, puis Md, Ml et Md + Ml (= Stations). "
-                "k et le CMD ne s’appliquent qu’aux essieux, jamais à la charge "
-                "répartie Lr.",
+                "k et FT s’appliquent à toute la surcharge, essieux et charge "
+                "répartie Lr; le CMD aux essieux seulement.",
             ]
         )
         extent = result["model"]["live"].get("lane_extent", "spans")

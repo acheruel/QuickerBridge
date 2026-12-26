@@ -82,8 +82,8 @@ fichiers à chaque livraison, pas seulement le HTML.
 | `dist/comparison.js` | Comparaison de deux JSON, enveloppes et extrema sans remplacer le projet courant |
 | `quickerbridge/distribution.py` | v0.9 : fraction de charge de camion FT S6-25, pont à dalle sur poutres (tableaux 3.5, 3.6, 5.3 à 5.7, figures 5.1 et 5.2); v1.01 : tabliers en grille d’acier, aluminium et bois sur poutres d’acier (5.6.7, tableaux 5.8 à 5.12, A5.3.4, A5.3.5, règle du levier) |
 | `quickerbridge/section_props.py` | v0.9.3bis : propriétés de section acier seul, mixte 3n et 1n, effectives (affichage seulement) |
-| `quickerbridge/resistance.py` | v0.9.97–0.9.98 : résistance pondérée des poutres assemblées en acier, S6-25 chap. 10, à chaque station (`resistance_all`) : classes, Mr+ et Mr− mixtes ou acier seul (déversement, Frd), Vr, interaction V-M; affichage seulement. v1.07 : âme et quatre cornières (`Section.built_up`), panneaux d’extrémité (`end_panel`). v1.05 : classe 3 des semelles 250/√Fy (tableau 10.3), aucun M− si toutes les travées sont simples (`simply_supported`), ω2 calculé par segment non retenu sur demande (`Resistance.omega2_auto`, `unbraced_segments`) |
-| `dist/resistance.js` | v1.07 : note en quatre parties repliables, réglages a, L, ω2 dans la fenêtre, justification des cas et formules KaTeX. v0.9.99 : onglet « Résistance » (type par section, âme et déversement, D/C et note en bas); note de calcul flottante avec diagrammes V et M, Vr/Mr, choix permanentes / surcharge / les deux (`resistance.effects`), tableaux une valeur par ligne. v0.9.98 : ne calcul flottante avec ruban D/C |
+| `quickerbridge/resistance.py` | v0.9.97–0.9.98 : résistance pondérée des poutres assemblées en acier, S6-25 chap. 10, à chaque station (`resistance_all`) : classes, Mr+ et Mr− mixtes ou acier seul (déversement, Frd), Vr, interaction V-M; affichage seulement. v1.07 : âme et quatre cornières (`Section.built_up`), panneaux d’extrémité (`end_panel`). v1.08 : double raidisseur à l’appui (`end_post`, EN 1993-1-5, 9.3.1). v1.05 : classe 3 des semelles 250/√Fy (tableau 10.3), aucun M− si toutes les travées sont simples (`simply_supported`), ω2 calculé par segment non retenu sur demande (`Resistance.omega2_auto`, `unbraced_segments`) |
+| `dist/resistance.js` | v1.08 : diagrammes efforts et résistance en tête de l’onglet (`resMini`) et de la note (`resPlot`). v1.07 : note en quatre parties repliables, réglages a, L, ω2 dans la fenêtre, justification des cas et formules KaTeX. v0.9.99 : onglet « Résistance » (type par section, âme et déversement, D/C et note en bas); note de calcul flottante avec diagrammes V et M, Vr/Mr, choix permanentes / surcharge / les deux (`resistance.effects`), tableaux une valeur par ligne. v0.9.98 : ne calcul flottante avec ruban D/C |
 | `dist/sections.js` | v0.9.3bis : fenêtre « Propriétés de section », créée à la première ouverture |
 | `dist/axle.js` | v0.9 : carte FT (onglet Charges), vue « FT · S6-25 », application au facteur d’essieu ou de charge |
 | `quickerbridge/section_mesh.py` | v1.06 : maillage triangulaire d’une section dessinée (Delaunay contraint, raffinement de Ruppert, prédicats exacts en entiers), pièces superposées et vides; Python seul |
@@ -207,13 +207,15 @@ signification est identique sont acceptés. Les tapers anciens qui interpolaient
 les tôles ou E sont refusés avec explication, afin d’éviter une modification
 silencieuse du modèle. La valeur M et les nouveaux facteurs de charge valent 1 par
 défaut pour les projets qui les omettent. Le schéma 6 (v0.9) ajoute le bloc `distribution` (FT S6-25); le schéma 7 (v0.9.1)
-y ajoute `apply` et retire `effect`. Appliqué, FT multiplie les effets des essieux
-sur M et V par zone (`engine.axle_scale`, `distribution.station_factors`); δ, R et
-la charge de voie restent pour une voie. Le bloc n’entre pas dans la clé du cache
+y ajoute `apply` et retire `effect`. Appliqué, FT multiplie les effets
+de la surcharge par zone (`engine.live_scale`, `distribution.station_factors`). Le bloc n’entre pas dans la clé du cache
 de la base d’influence. Le schéma 5 (v0.8.6) ajoute `self_weight`
 et `spans[].simple`; un projet de schéma ≤ 4 est rouvert avec `self_weight.apply = false`
 pour conserver ses résultats. Les travées isostatiques passent par les types
 d’éléments PyCBA (`engine.end_releases`); voir `pycba-pinned-pinned-shear.patch`.
+v1.08 : le facteur d’essieu manuel suit la même règle que FT (`engine.live_scale`) : il
+multiplie tout l’effet de la surcharge, charge de voie comprise; les charges d’essieux
+affichées restent physiques.
 Incrémentez la version dans `version.py`, mettez à jour la date et reconstruisez.
 
 Avant livraison : exécutez les tests pertinents, vérifiez FR/EN, les deux limites

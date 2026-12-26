@@ -1,5 +1,24 @@
 # QuickerBridge — version history
 
+## What's new in 1.08
+
+- **Axle factor: a correction that changes results.** The manual axle factor (single or per
+  span) now multiplies the whole live-load effect, axles **and** lane load, as FT already
+  did: in S6 the live load is "truck or lane load" (3.8.3, 14.9.1) and its lateral
+  distribution applies to either one. Until 1.07 the girder kept 100 % of the lane load.
+  **In older projects with a factor other than 1, every lane case changes:** lower effects
+  with a factor below 1, higher with a factor above 1. Truck cases, FT and pedestrian
+  results do not change. Excel sheets: Ml = αL·FT·k·L.
+- **Effects against resistance, back at the top.** The M and V diagrams are the first thing
+  in the Resistance tab and in the calculation sheet: reserve shaded up to Mr and Vr,
+  exceedances in red, D/C ribbon along the bridge, values of the station under the pointer,
+  larger scale. A click on a diagram of the tab opens the sheet at that station.
+- **Double stiffener at the bearing.** Third choice for the end panels (10.10.5.1): the
+  tension field is counted when two pairs of stiffeners make a rigid end post, checked with
+  EN 1993-1-5, 9.3.1 (e > 0.1 h, 4 h w²/e per pair). Until the spacing and the area are
+  entered, or when the check fails, Ft = 0.
+- Project schema 22 (`resistance.end_post_spacing`, `resistance.end_post_area`).
+
 ## What's new in 1.07
 
 - **Riveted girders: web plate with four angles.** A new section type with its true

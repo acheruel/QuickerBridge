@@ -559,7 +559,14 @@ class Resistance(InputModel):
     # "free": Ft = 0, the rule of the code unless means are provided to anchor
     # the tension field; "anchored": Ft counted as in the other panels (what
     # v1.06 and earlier always did, unsafe without an end post).
-    end_panel: Literal["anchored", "free"] = "free"
+    # v1.08 "post": two pairs of stiffeners at the bearing. They anchor the
+    # tension field when they make a rigid end post (EN 1993-1-5, 9.3.1), which
+    # ``resistance.end_post`` checks for each section; if not, Ft = 0.
+    end_panel: Literal["anchored", "free", "post"] = "free"
+    # 0 = not entered: no end post is assumed.
+    end_post_spacing: float = Field(default=0, ge=0, le=100000)  # e, mm
+    # Area of one pair of stiffeners (both faces of the web), mm².
+    end_post_area: float = Field(default=0, ge=0, le=10_000_000)
     # v1.05: ω2 of 10.10.2.3 computed at each station from the factored
     # moments of its unbraced segment (segments of length L from the start of
     # each span); off: ω2 = 1 as before.

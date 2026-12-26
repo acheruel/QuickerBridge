@@ -794,3 +794,17 @@ FT window opens on the right of the model panel.
 - Browser (Chromium with the same Pyodide runtime): the four resistance parts, live
   settings, undo, export of the drawings to the bridge, loads and sections by span, in FR
   and EN, at 1920, 1600 and 1366 px and on emulated phones. No real phone was available.
+
+## v1.08: axle factor on the lane load, end post, diagrams (verified 2026-12-26)
+
+- Axle factor: CL-625 lane case on a 24 m simple span against a closed form written apart
+  from the solver, f·αL·(0.8·truck + 9 kN/m), for M at midspan, V and R at the support, with
+  f = 0.55 and 1.3 (within 0.1 %). HL-93 two-truck case against the three-moment equation,
+  factor on trucks and lane.
+- Factor f on two continuous spans (CL-750-QC, HL-93, Cooper): V, M, δ, R and Me equal f
+  times the one-lane results in the envelopes, the positioned vehicle and the crossing;
+  the axle loads and the equilibrium check stay physical.
+- End post: Vr with the tension field just above the limits of EN 1993-1-5, 9.3.1, and
+  without it just below each of them, or when nothing is entered.
+- Browser (Chromium with the same Pyodide runtime): diagrams of the tab and of the sheet in
+  FR and EN, simple and continuous bridges, exceeded resistance, and an emulated phone.
