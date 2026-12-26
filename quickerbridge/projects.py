@@ -10,7 +10,7 @@ from .version import APP_VERSION
 
 
 FORMAT = "QuickerBridgeProject"
-SCHEMA_VERSION = 21
+SCHEMA_VERSION = 22
 MAX_PROJECT_BYTES = 1024 * 1024
 
 
@@ -146,6 +146,9 @@ def validate_project(text: str) -> dict:
         # Schema 20 (v1.06): no built-up girder, automatic mesh of the drawn
         # sections, Ft = 0 in the end panels (models defaults, v1.07: the only
         # change of result, required by S6-25 10.10.5.1).
+        # Schema 21 (v1.07): the manual axle factor now applies to the lane
+        # load too, like FT (engine.live_scale, v1.08); results of a lane case
+        # with a factor other than 1 change. No end post (models defaults).
     elif version != SCHEMA_VERSION:
         raise ValueError("project.version")
     return ProjectFile.model_validate(raw).model_dump(mode="json")

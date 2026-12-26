@@ -1,9 +1,9 @@
 {
   "format": "QuickerBridgeProject",
-  "schema_version": 21,
-  "app_version": "1.07",
+  "schema_version": 22,
+  "app_version": "1.08",
   "name": "1 travée 17 m · EI direct · CL-625",
-  "saved_at": "2026-12-24T00:00:00Z",
+  "saved_at": "2026-12-26T00:00:00Z",
   "model": {
     "spans": [
       {
@@ -125,6 +125,8 @@
       "unbraced_length": 6000.0,
       "effects": "both",
       "end_panel": "free",
+      "end_post_spacing": 0.0,
+      "end_post_area": 0.0,
       "omega2_auto": false
     },
     "joint": {

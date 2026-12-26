@@ -38,8 +38,8 @@
 .res-foot{margin:4px 2px 0;font-size:.6875rem;line-height:1.45}
 .res-error{color:#9c3325}
 /* Diagrams */
-.res-cap{fill:none;stroke:#17374b;stroke-width:1.5;stroke-dasharray:7 4;opacity:.8}
-.res-over{fill:#c0392b;fill-opacity:.32;stroke:none}
+.res-cap{fill:none;stroke:#17374b;stroke-width:1.8;stroke-linejoin:round}
+.res-over{fill:#c0392b;fill-opacity:.5;stroke:none}
 .res-dot{fill:#fff;stroke:#17374b;stroke-width:1.5}
 .res-dot.ng{stroke:#c0392b;fill:#c0392b}
 .res-label{font-family:"Segoe UI",sans-serif;font-size:calc(11px / var(--k,1));font-weight:650;fill:#17374b;paint-order:stroke;stroke:#fff;stroke-width:calc(3px / var(--k,1));pointer-events:none}
@@ -190,7 +190,6 @@
 /* 2 · effects */
 .rn-eff{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:2px 0 6px;font-size:.8125rem}
 .rn-eff small{font-size:.6875rem;color:var(--muted)}
-.res-dialog .res-diagrams{padding:0 0 10px}
 /* 3 · resistance */
 .rn-params{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 20px;margin:2px 0 12px;padding:11px 14px 12px;border:1px solid #cfe6e1;border-radius:10px;background:#f3faf9}
 .rn-p{display:grid;gap:4px;margin:0;font-size:.75rem;color:var(--muted)}

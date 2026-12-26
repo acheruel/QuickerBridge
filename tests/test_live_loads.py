@@ -275,7 +275,7 @@ def test_two_truck_scope_reconstruction_and_factors():
         truck = effect @ weights
         pairs = truck[left, None] + truck[None, right]
         best = np.max(np.where(valid, pairs, -np.inf))
-        expected.append(0.9 * 1.4 * (1.33 * 0.7 * best + lane))
+        expected.append(0.9 * 1.4 * 0.7 * (1.33 * best + lane))
     pier = np.argmin(np.abs(np.array(r["x"]) - length))
     assert -r["min"]["M"][pier] == pytest.approx(expected[0], rel=5e-4)
     assert r["max"]["R"][1] == pytest.approx(expected[1], rel=5e-4)
@@ -718,6 +718,65 @@ def test_per_span_all_equal_matches_single_factor_continuous():
             assert np.asarray(out[sense][key]) == pytest.approx(
                 np.asarray(ref[sense][key]), rel=1e-9, abs=1e-9
             )
+
+
+@pytest.mark.parametrize("factor", [0.55, 1.3])
+def test_axle_factor_applies_to_the_lane_load_too(factor):
+    # v1.08 correction: the girder takes the factor on axles AND lane load.
+    # Closed form for a simple span: envelope of M at midspan and of V at the
+    # support, CL-625 lane case (80 % of the truck, no DLA, plus 9 kN/m).
+    length, alpha = 24.0, 1.7
+    m = Model(
+        spans=[Span(length=length)],
+        supports=["pin", "roller"],
+        load_mode="live",
+        live=LiveLoad(vehicle="CL625", case="lane", factor=alpha, axle_factor=factor),
+    )
+    weights, offsets = np.array([50, 125, 125, 175, 150]), [0, 3.6, 4.8, 11.4, 18]
+    best = {"M": 0.0, "V": 0.0}
+    for signed in (np.array(offsets), -np.array(offsets)):
+        x = np.arange(-20, 45, 0.005)[:, None] + signed
+        on = (x >= 0) & (x <= length)
+        best["M"] = max(
+            best["M"], (np.where(on, np.minimum(x, length - x) / 2, 0) @ weights).max()
+        )
+        best["V"] = max(best["V"], (np.where(on, 1 - x / length, 0) @ weights).max())
+    r = analyse(m)
+    middle = int(np.argmin(np.abs(np.array(r["x"]) - length / 2)))
+    expected_m = alpha * factor * (0.8 * best["M"] + 9 * length**2 / 8)
+    expected_v = alpha * factor * (0.8 * best["V"] + 9 * length / 2)
+    assert r["max"]["M"][middle] == pytest.approx(expected_m, rel=1e-3)
+    assert max(r["max"]["V"]) == pytest.approx(expected_v, rel=1e-3)
+    assert r["reactions"][0]["max"] == pytest.approx(expected_v, rel=1e-3)
+
+
+def test_axle_factor_scales_every_live_result():
+    # One factor f = f times the one-lane live effects: every case, vehicle
+    # and view (envelope, position, crossing), as FT does.
+    for vehicle in ("CL750QC", "HL93Truck", "Cooper"):
+        base = live_only(Model())
+        base.live.vehicle, base.live.case = vehicle, "governing"
+        base = Model.model_validate(base.model_dump())
+        one = base.model_copy(deep=True)
+        one.live.axle_factor = 0.6
+        a, b = analyse(base), analyse(one)
+        for sense in ("min", "max"):
+            for key in ("V", "M", "D", "R", "Mr"):
+                np.testing.assert_allclose(
+                    b[sense][key], 0.6 * np.array(a[sense][key]), atol=1e-9
+                )
+        nx = len(b["x"])
+        j = int(np.argmin(b["min"]["M"]))
+        for sense, record in (("min", b["case_min"][nx + j]),):
+            snap = snapshot(one, record, nx + j, sense)
+            assert snap["M"][j] == pytest.approx(b[sense]["M"][j], rel=1e-9)
+            k = [i for i, x in enumerate(snap["plot"]["x"]) if x == b["x"][j]]
+            assert min(abs(snap["plot"]["M"][i] - snap["M"][j]) for i in k) < 1e-6
+            assert abs(snap["equilibrium"]["force"]) < 1e-6
+        fa, fb = (traverse(q, "forward", 12)["frames"] for q in (base, one))
+        for p, q in zip(fa, fb):
+            assert q["axles"] == p["axles"]  # physical axle loads
+            np.testing.assert_allclose(q["M"], 0.6 * np.array(p["M"]), atol=1e-3)
 
 
 def test_per_span_snapshot_matches_envelope_simple_spans():

@@ -333,7 +333,7 @@ function qbManualAxleHtml(){
  if(!l.axle_per_span)h+=`<div class="field-row">${field('axleFactorManual','live.axle_factor',l.axle_factor??1).replace('<input ',`<input${off} `)}</div>`;
  h+=`<label class="toggle-row"><input type="checkbox" data-path="live.axle_per_span" ${l.axle_per_span?'checked':''}${off}>${t('axlePerSpan')}</label>`;
  if(l.axle_per_span)h+=`<div class="axle-span-grid">${qbAxleFactors().map((f,i)=>`<label class="axle-span-field" for="f-live-axle_factors-${i}"><span>T${i+1}</span><input id="f-live-axle_factors-${i}" data-path="live.axle_factors.${i}" data-scale="1" type="number" step="any" min="0" max="1000" value="${+Number(f).toPrecision(12)}" aria-label="${esc(t('axleFactor'))} T${i+1}"${off}></label>`).join('')}</div>`;
- if(ft)h+=`<p class="note axle-replaces">${t('axleReplaces')}</p>`;
+ h+=ft?`<p class="note axle-replaces">${t('axleReplaces')}</p>`:`<p class="help">${t('axleWhole')}</p>`;
  return h+`</div>`;
 }
 function qbAxleCaseText(){
@@ -349,5 +349,5 @@ function qbSpeedHtml(){
  if(l.speed_control)h+=select('speedRange','live.speed',l.speed||'le10',[['le10',`≤ 10 km/h · ${fmt(.3,2)}`],['le25',`${t('speed10to25')} · ${fmt(.5,2)}`],['le40',`${t('speed25to40')} · ${fmt(.75,2)}`],['gt40',`> 40 km/h · ${fmt(1,2)}`]])+(l.evaluation&&l.evaluation!=='design'?`<p class="note">${t('speedPermit')}</p>`:'');
  return h;
 }
-Object.assign(words.fr,{axleFactorManual:'Facteur manuel',axlePerSpan:'Par travée',speedControl:'Vitesse contrôlée (S6-25, 14.9.3)',speedRange:'Vitesse · multiplicateur de la CMD',speed10to25:'10 à 25 km/h',speed25to40:'25 à 40 km/h',speedPermit:'14.9.3 vise les véhicules à permis. En trafic normal (niveaux 1 à 3), la S6 garde la CMD complète (14.9.1.7), sauf directive du propriétaire.'});
-Object.assign(words.en,{axleFactorManual:'Manual factor',axlePerSpan:'Per span',speedControl:'Controlled speed (S6-25, 14.9.3)',speedRange:'Speed · DLA multiplier',speed10to25:'10 to 25 km/h',speed25to40:'25 to 40 km/h',speedPermit:'14.9.3 is for permit vehicles. In normal traffic (levels 1 to 3), S6 keeps the full DLA (14.9.1.7), unless the owner directs otherwise.'});
+Object.assign(words.fr,{axleFactorManual:'Facteur manuel',axleWhole:'Multiplie tout l’effet de la surcharge, essieux et charge de voie. Jusqu’à la v1.07, la charge de voie n’était pas réduite.',axlePerSpan:'Par travée',speedControl:'Vitesse contrôlée (S6-25, 14.9.3)',speedRange:'Vitesse · multiplicateur de la CMD',speed10to25:'10 à 25 km/h',speed25to40:'25 à 40 km/h',speedPermit:'14.9.3 vise les véhicules à permis. En trafic normal (niveaux 1 à 3), la S6 garde la CMD complète (14.9.1.7), sauf directive du propriétaire.'});
+Object.assign(words.en,{axleFactorManual:'Manual factor',axleWhole:'Multiplies the whole live-load effect, axles and lane load. Up to v1.07 the lane load was not reduced.',axlePerSpan:'Per span',speedControl:'Controlled speed (S6-25, 14.9.3)',speedRange:'Speed · DLA multiplier',speed10to25:'10 to 25 km/h',speed25to40:'25 to 40 km/h',speedPermit:'14.9.3 is for permit vehicles. In normal traffic (levels 1 to 3), S6 keeps the full DLA (14.9.1.7), unless the owner directs otherwise.'});

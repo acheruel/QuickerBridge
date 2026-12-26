@@ -234,11 +234,7 @@ def check_identities(wb, result):
             if row["aD"] is not None:
                 assert row["aD"] * row["D"] == pytest.approx(row["Md"], abs=1e-6)
             if row["L"] is not None:
-                live = (
-                    row["aL"]
-                    * row["FT"]
-                    * (row["k"] * (row["L"] - row["Lr"]) + row["Lr"])
-                )
+                live = row["aL"] * row["FT"] * row["k"] * row["L"]
                 assert live == pytest.approx(row["Ml"], rel=1e-9, abs=1e-6)
     for row in records(wb["Calcul R"], place=2):
         support = result["reactions"][row["place"][0] - 1]
@@ -497,7 +493,7 @@ def test_column_order_and_headers():
     assert header[9].startswith("αD") and header[10].startswith("αL")
     assert header[11].startswith("k facteur d’essieu") and header[12] == "FT"
     assert header[13] == "Md = αD·D (kN·m)"
-    assert header[14] == "Ml = αL·FT·[k·(L − Lr) + Lr] (kN·m)"
+    assert header[14] == "Ml = αL·FT·k·L (kN·m)"
     assert header[15] == "Md + Ml (kN·m)"
     assert header[16] == "Cas déterminant"
     en = workbook(analyse(factored()), "en")
@@ -509,7 +505,7 @@ def test_column_order_and_headers():
     ]
     assert header[13:16] == [
         "Vd = αD·D (kN)",
-        "Vl = αL·FT·[k·(L − Lr) + Lr] (kN)",
+        "Vl = αL·FT·k·L (kN)",
         "Vd + Vl (kN)",
     ]
     assert "Deflection calculation" in en.sheetnames
@@ -525,7 +521,7 @@ def test_column_order_and_headers():
 
 
 def test_raw_values_match_an_unfactored_analysis():
-    # Lane case only: k scales the axle part, never the UDL, and the
+    # Lane case only: k scales the axles and the UDL (v1.08), and the
     # governing arrangement is the same with every factor set to 1.
     model = factored(case="lane", axle_factor=1.3)
     result = analyse(model)
@@ -614,7 +610,7 @@ def test_pedestrians_and_two_hl93_trucks_are_decomposed():
     assert rows
     for row in rows:
         assert row["Lr"] < 0 and row["dla"] == 1.33
-        live = 1.4 * (0.7 * (row["L"] - row["Lr"]) + row["Lr"])
+        live = 1.4 * 0.7 * row["L"]
         assert live == pytest.approx(row["Ml"], rel=1e-9)
 
 
