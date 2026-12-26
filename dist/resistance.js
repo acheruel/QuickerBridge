@@ -254,15 +254,17 @@ function resPlot(key,W,H,d,mini=false){
  // Labels never overlap: a new one moves away from the axis, then is dropped.
  const labels=[],bottom=bot-2;
  const label=(x,y,text,cls)=>{const w=text.length*(mini?6:6.7),cx=Math.max(L+w/2+2,Math.min(R-w/2-2,x)),up=y<mid;let ly=y;const hit=()=>labels.some(b=>Math.abs(b.x-cx)<(b.w+w)/2+4&&Math.abs(b.y-ly)<14);for(let n=0;n<4&&hit();n++)ly+=up?-14:14;if(ly<9||ly>bottom+2||hit()){ly=y;for(let n=0;n<4&&hit();n++)ly+=up?14:-14;if(hit())return;}labels.push({x:cx,y:ly,w});g+=`<text x="${cx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" class="${cls}">${text}</text>`;};
+ // Station line first: the labels stay readable over it.
+ if(!mini){const x=X(xs[resIndex??0]).toFixed(1);g+=`<line x1="${x}" x2="${x}" y1="${top-10}" y2="${ry+rh+2}" class="rp-cursor"/>`;}
  // Governing ratios: dot on the resistance curve and its value.
  lines.forEach(l=>{if(!l.sum)return;const i=l.sum.index,v=l.v[i];if(v==null)return;const y=Y(l.s*v),cx=X(xs[i]),in_=y>mid?-7:15;g+=`<circle class="res-dot ${resState(l.sum.ratio)}" cx="${cx.toFixed(1)}" cy="${y.toFixed(1)}" r="${mini?3:4}"/>`;const out=y>mid?y+19:y-11,fits=l.sum.ratio<=1&&out>10&&out<bottom;label(cx,fits?out:y+in_,mini?`${l.name} ${resPct(l.sum.ratio)}`:`${l.name} ${fmt(v,0)} · ${resPct(l.sum.ratio)}`,`res-label ${resState(l.sum.ratio)}`);});
  if(mini)return g+`<line class="rp-hover" y1="${top-6}" y2="${ry+rh}" visibility="hidden"/>`;
  // Station: its values, then the peaks where there is room.
- const i=resIndex??0,cx=X(xs[i]);g+=`<line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${top-10}" y2="${ry+rh+2}" class="rp-cursor"/>`;
+ const i=resIndex??0,cx=X(xs[i]);
  const at=(y,far)=>y+((y>mid)===far?-8:15),same=Math.abs(hi[i]-lo[i])*k1<.5;
  (same?[hi[i]]:[hi[i],lo[i]]).forEach(v=>{const far=Math.abs(v)>=Math.max(Math.abs(hi[i]),Math.abs(lo[i]))-1e-9;const y=Y(v),text=fmt(v,0);g+=`<circle cx="${cx.toFixed(1)}" cy="${y.toFixed(1)}" r="4.5" fill="${color}" class="rp-ring"/>`;if(Math.abs(v)*k1>9)label(cx+(cx<W-90?1:-1)*(text.length*3.4+10),at(y,far),text,'rp-value');});
  const peak=(v,best)=>{let k=0;v.forEach((y,i)=>{if(best(y,v[k]))k=i;});return k;};
- [[hi,peak(hi,(a,b)=>a>b)],[lo,peak(lo,(a,b)=>a<b)]].forEach(([v,k])=>{if(k===i||Math.abs(v[k])*k1<12)return;const y=Y(v[k]);label(X(xs[k]),y>mid?y-7:y+15,fmt(v[k],0),'rp-peak');});
+ [[hi,peak(hi,(a,b)=>a>b)],[lo,peak(lo,(a,b)=>a<b)]].forEach(([v,k])=>{if(k===i||(xs[k]===xs[i]&&Math.abs(v[k]-v[i])*k1<1)||Math.abs(v[k])*k1<12)return;const y=Y(v[k]);label(X(xs[k]),y>mid?y-7:y+15,fmt(v[k],0),'rp-peak');});
  return g+`<line class="rp-hover" y1="${top-10}" y2="${ry+rh+2}" visibility="hidden"/>`;
 }
 const RES_PLOTS=[['M','resMoment','kN·m',230],['V','resShear','kN',210]];
