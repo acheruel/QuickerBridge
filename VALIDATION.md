@@ -808,3 +808,18 @@ FT window opens on the right of the model panel.
   without it just below each of them, or when nothing is entered.
 - Browser (Chromium with the same Pyodide runtime): diagrams of the tab and of the sheet in
   FR and EN, simple and continuous bridges, exceeded resistance, and an emulated phone.
+
+## v1.09: factor F, same results after the refactoring (verified 2026-12-26)
+
+- F of a simple span with a class 1 girder against F = (U R − D)/L written in the test, for
+  the moment and the shear at every station; twice the live load gives half of F.
+- Slender web on two continuous spans: at F, D + F L equals U Mr computed for that moment
+  (within 1e-6), for M+ and M−, and the interaction 0.727/0.455 equals 1.
+- Table 14.10: one check per category, and U ≤ 1.00 for the slender webs it leaves out.
+- Refactoring: 29 models (vehicles, evaluation levels, FT, axle factors, pedestrians, deck
+  cuts, springs, imposed deformations, vibration modes, Excel workbooks in FR and EN) give
+  the results of 1.08 to the last digit.
+- Page: the HTML of 13 states (load cases, truck on the bridge, pedestrians, FT, slab,
+  examples, dialogs, English) is identical to 1.08 in Chromium with the same Pyodide
+  runtime, except for the start-up animation.
+- The Eurocode check of the end post described under v1.08 no longer exists.

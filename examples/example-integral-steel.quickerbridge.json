@@ -1,7 +1,7 @@
 {
   "format": "QuickerBridgeProject",
-  "schema_version": 22,
-  "app_version": "1.08",
+  "schema_version": 23,
+  "app_version": "1.09",
   "name": "Pont intégral 25 m · acier 1400 · encastrement ≈ 75 %",
   "saved_at": "2026-12-26T00:00:00Z",
   "model": {
@@ -128,9 +128,9 @@
       "unbraced_length": 6000.0,
       "effects": "both",
       "end_panel": "free",
-      "end_post_spacing": 0.0,
-      "end_post_area": 0.0,
-      "omega2_auto": false
+      "omega2_auto": false,
+      "u_moment": null,
+      "u_shear": null
     },
     "joint": {
       "enabled": false,

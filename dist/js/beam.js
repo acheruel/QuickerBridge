@@ -17,6 +17,22 @@ function beamX(x,total){
  return (26+x/total*(beam.width-52))*k;
 }
 function renderBeam() {
+ drawBeam();
+ try{pedestrianBand();jointMark();}catch(e){console.warn(e);}
+}
+// Envelope sketch: the pedestrian load drawn over the whole deck.
+function pedestrianBand() {
+ const svg=$('#beam');
+ if(!pedestrianOn()||!['live','both'].includes(model.load_mode)||(snap&&display==='snapshot')||!svg||svg.querySelector('.ped-band'))return;
+ const total=model.spans.reduce((a,s)=>a+s.length,0),left=beamX(0,total),right=beamX(total,total);
+ svg.insertAdjacentHTML('beforeend',`<g class="ped-band"><rect x="${left}" y="47" width="${right-left}" height="13" fill="#edb66f" opacity=".24"/><text x="${(left+right)/2}" y="43" text-anchor="middle" font-size="11" fill="#f1c47f">${esc(t('pedCase'))} · S6-25 3.8.9</text></g>`);
+}
+function jointMark() {
+ if(!model||(typeof modalBeam==='function'&&view==='modes'))return;
+ const svg=$('#beam');svg?.querySelector('.joint-mark')?.remove();
+ const mark=jointBeamSvg(jointStarts().at(-1));if(mark)svg.insertAdjacentHTML('beforeend',mark);
+}
+function drawBeam() {
  if(!model)return;
  $('#beam').setAttribute('viewBox',`0 0 ${beamWidth()} 146`);
  if(typeof modalBeam==='function'&&modalBeam())return;

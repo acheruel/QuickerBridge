@@ -1240,7 +1240,7 @@ def _envelope_block(ctx, effects, p, cols, direction, variant):
     columns of ``cols``. Truck alone (every axle subset, exact shortcut of
     ``truck_selector``) and truck + lane (Canadian: full truck only).
     """
-    model, live = ctx["model"], ctx["model"].live
+    live = ctx["model"].live
     groups, selector = ctx["groups"], ctx["selector"]
     take = (lambda a: a) if cols is None else (lambda a: a[np.maximum(cols, 0)])
     candidates = []  # (name, low values, high values, record(sense, row, slot))
@@ -1333,6 +1333,131 @@ def _envelope_block(ctx, effects, p, cols, direction, variant):
                 )
 
 
+def envelope_key(model, vm):
+    """What the raw live envelope depends on: the structure and the vehicle,
+    without the factors applied at the end (αL, axle factor, FT)."""
+    live = vm.live.model_dump()
+    for name in ("factor", "axle_factor", "axle_per_span", "axle_factors"):
+        live.pop(name)
+    return structure_key(model), json.dumps(live, sort_keys=True), mtq_active(model)
+
+
+def live_envelope(model, vm):
+    """Raw envelope of the vehicle ``vm`` (one lane, αL = 1, dynamic allowance
+    included): ``(low, high, cases low, cases high, positions, timing)``.
+
+    v1.09: αL, the axle factor and FT multiply the whole live effect, so they
+    commute with the envelope and a change of factor or of permanent load
+    reuses the last crossings. The arrays are shared by later calls: copy
+    before writing.
+    """
+    key = envelope_key(model, vm)
+    if key in _envelopes:
+        _envelopes[key] = _envelopes.pop(key)  # last used, last dropped
+        return _envelopes[key]
+    raw = vm.model_copy(deep=True)
+    raw.live.factor = 1.0
+    _envelopes[key] = _travel(cached_basis(key[0]), raw, mtq_active(model))
+    while len(_envelopes) > 4:
+        del _envelopes[next(iter(_envelopes))]
+    return _envelopes[key]
+
+
+_envelopes = {}
+
+
+def _travel(basis, model, mtq):
+    """Every position of the vehicle of ``model``, in both directions."""
+    count = basis.nresponse
+    low, high = np.zeros(count), np.zeros(count)
+    info_low = [case_record("unloaded", "forward", 0, [], 1) for _ in range(count)]
+    info_high = [dict(r) for r in info_low]
+    live = model.live
+    weights, _ = vehicle_data(live)
+    groups = axle_groups(live)
+    lane_w, _, lane_style = lane_parameters(live)
+    include_lane = live.case != "truck" and lane_style != "none"
+    lane_lo = lane_hi = np.zeros(count)
+    if include_lane:
+        # v0.9.96: the UDL is placed per response (lane_extent).
+        unit_lo, unit_hi = lane_envelope(basis, live.lane_extent)
+        lane_lo, lane_hi = unit_lo * lane_w, unit_hi * lane_w
+    ctx = {
+        "model": model,
+        "groups": groups,
+        "selector": truck_selector(groups, len(weights)),
+        "include_truck": live.case != "lane" or lane_style == "none",
+        "include_lane": include_lane,
+        "lane_lo": lane_lo,
+        "lane_hi": lane_hi,
+        # MTQ automatic fraction: per response column and envelope sense.
+        "mtq": mtq_lane_fractions(model, basis) if mtq else None,
+        "n_axles": len(weights),
+        "low": low,
+        "high": high,
+        "info_low": info_low,
+        "info_high": info_high,
+    }
+    step = mesh(model)["step"]
+    timing = {"influence": 0.0, "envelope": 0.0, "crossings": 0.0}
+    steps = 0
+    for weights, offsets, variant in vehicle_variants(live):
+        # v0.9.7: always both travel directions.
+        for direction in ("forward", "reverse"):
+            steps += _cross(
+                ctx, basis, weights, offsets, direction, variant, step, timing
+            )
+    if include_lane:
+        # Include the lane case with its truck completely off the bridge.
+        for target, candidate, infos, sense in (
+            (low, lane_lo, info_low, -1),
+            (high, lane_hi, info_high, 1),
+        ):
+            changed = np.flatnonzero(sense * candidate > sense * target + 1e-10)
+            target[changed] = candidate[changed]
+            for j in changed:
+                infos[j] = case_record("lane", "forward", -1, [], 1)
+        if live.two_trucks and live.vehicle in HL93_VEHICLES and basis.ns > 2:
+            steps += two_truck_envelope(
+                basis, model, low, high, info_low, info_high, step
+            )
+    return low, high, info_low, info_high, steps, timing
+
+
+def _cross(ctx, basis, weights, offsets, direction, variant, step, timing):
+    """One crossing of the bridge: regular steps, then the exact positions of
+    an axle on a station. Returns the number of positions."""
+    # Physical front axle: p-offset for forward; p+offset for reverse.
+    sign = -1 if direction == "forward" else 1
+    begin, end = (
+        (0, basis.length + offsets[-1]) if sign == -1 else (-offsets[-1], basis.length)
+    )
+    travel = np.linspace(begin, end, int(np.ceil((end - begin) / step)) + 1)
+    for start in range(0, len(travel), CHUNK):
+        p = travel[start : start + CHUNK]
+        tick = time.perf_counter()
+        effects = np.array(
+            [basis.unit(p + sign * a) * w for a, w in zip(offsets, weights)]
+        )
+        timing["influence"] += time.perf_counter() - tick
+        tick = time.perf_counter()
+        _envelope_block(ctx, effects, p, None, direction, variant)
+        timing["envelope"] += time.perf_counter() - tick
+    # v0.9.8: exact axle/station crossings (shear and reaction jumps, moment
+    # kinks) only matter for the responses AT that station: V, M, δ there and
+    # R, Mr when it is a support. They are evaluated for those columns only.
+    tick = time.perf_counter()
+    p, cols = crossing_rows(basis, offsets, sign, begin, end)
+    for start in range(0, len(p), 4 * CHUNK):
+        q, c = p[start : start + 4 * CHUNK], cols[start : start + 4 * CHUNK]
+        effects = np.array(
+            [basis.unit_columns(q + sign * a, c) * w for a, w in zip(offsets, weights)]
+        )
+        _envelope_block(ctx, effects, q, c, direction, variant)
+    timing["crossings"] += time.perf_counter() - tick
+    return len(travel) + len(p)
+
+
 def analyse(model: Model):
     if model.load_mode == "thermal":
         from .thermal import analyse_thermal
@@ -1340,150 +1465,132 @@ def analyse(model: Model):
         return analyse_thermal(model)
     started = time.perf_counter()
     basis = cached_basis(structure_key(model))
-    # Basis geometry is cached; permanent loads belong to this request.
-    old = basis.model
-    basis.model = model
-    dead, intervals = basis.static_dead()
-    basis.model = old
-    if model.load_mode == "live":
-        dead *= 0
-        intervals = []
+    dead = _dead_effects(model, basis)
     count = basis.nresponse
     low, high = np.zeros(count), np.zeros(count)
     info_low = [case_record("unloaded", "forward", 0, [], 1) for _ in range(count)]
     info_high = [dict(r) for r in info_low]
-    pedestrian = model.live.source == "pedestrian"
+    steps, timing = 0, {"influence": 0.0, "envelope": 0.0, "crossings": 0.0}
     # The vehicle analysed: the model's own, the maintenance vehicle beside
     # the pedestrians (never concomitant), or none.
     vm = vehicle_model(model)
-    run_vehicle = vm is not None and model.load_mode != "dead"
-    vehicle_live = (vm or model).live
-    weights, offsets = vehicle_data(vehicle_live)
-    if vm is None:
-        weights, offsets = np.zeros(0), np.zeros(0)
-    variants = vehicle_variants(vehicle_live)
-    step = mesh(model)["step"]
-    steps = 0
-    groups = axle_groups(vehicle_live) if vm is not None else []
-    lane_w, fraction, lane_style = lane_parameters(vehicle_live)
-    if vm is None:
-        lane_w, lane_style = 0.0, "none"
-    include_lane = vehicle_live.case != "truck" and lane_style != "none"
-    include_truck = vehicle_live.case != "lane" or lane_style == "none"
-    lane_lo = lane_hi = np.zeros(count)
-    # MTQ automatic fraction: per response column and envelope sense.
-    mtq = mtq_lane_fractions(model, basis) if mtq_active(model) else None
-    selector = truck_selector(groups, len(weights))
-    timing = {"influence": 0.0, "envelope": 0.0, "crossings": 0.0}
-    if run_vehicle:
-        model_live, model = model, vm
-        if include_lane:
-            # v0.9.96: the UDL is placed per response (lane_extent).
-            unit_lo, unit_hi = lane_envelope(basis, model.live.lane_extent)
-            lane_lo, lane_hi = unit_lo * lane_w, unit_hi * lane_w
-        ctx = {
-            "model": model,
-            "groups": groups,
-            "selector": selector,
-            "include_truck": include_truck,
-            "include_lane": include_lane,
-            "lane_lo": lane_lo,
-            "lane_hi": lane_hi,
-            "mtq": mtq,
-            "n_axles": len(weights),
-            "low": low,
-            "high": high,
-            "info_low": info_low,
-            "info_high": info_high,
-        }
-        # v0.9.7: always both travel directions.
-        directions = ["forward", "reverse"]
-        for weights, offsets, variant in variants:
-            for direction in directions:
-                # Physical front axle: p-offset for forward; p+offset for reverse.
-                sign = -1 if direction == "forward" else 1
-                begin, end = (
-                    (0, basis.length + offsets[-1])
-                    if sign == -1
-                    else (-offsets[-1], basis.length)
-                )
-                travel = np.linspace(begin, end, int(np.ceil((end - begin) / step)) + 1)
-                steps += len(travel)
-                for start in range(0, len(travel), CHUNK):
-                    p = travel[start : start + CHUNK]
-                    tick = time.perf_counter()
-                    effects = np.array(
-                        [basis.unit(p + sign * a) * w for a, w in zip(offsets, weights)]
-                    )
-                    timing["influence"] += time.perf_counter() - tick
-                    tick = time.perf_counter()
-                    _envelope_block(ctx, effects, p, None, direction, variant)
-                    timing["envelope"] += time.perf_counter() - tick
-                # v0.9.8: exact axle/station crossings (shear and reaction
-                # jumps, moment kinks) only matter for the responses AT that
-                # station: V, M, δ there and R, Mr when it is a support. They
-                # are evaluated for those columns only (was: every column).
-                tick = time.perf_counter()
-                p, cols = crossing_rows(basis, offsets, sign, begin, end)
-                steps += len(p)
-                for start in range(0, len(p), 4 * CHUNK):
-                    q, c = p[start : start + 4 * CHUNK], cols[start : start + 4 * CHUNK]
-                    effects = np.array(
-                        [
-                            basis.unit_columns(q + sign * a, c) * w
-                            for a, w in zip(offsets, weights)
-                        ]
-                    )
-                    _envelope_block(ctx, effects, q, c, direction, variant)
-                timing["crossings"] += time.perf_counter() - tick
-        if include_lane:
-            # Include the lane case with its truck completely off the bridge.
-            for target, candidate, infos, sense in (
-                (low, lane_lo * model.live.factor, info_low, -1),
-                (high, lane_hi * model.live.factor, info_high, 1),
-            ):
-                changed = np.flatnonzero(sense * candidate > sense * target + 1e-10)
-                target[changed] = candidate[changed]
-                for j in changed:
-                    infos[j] = case_record("lane", "forward", -1, [], 1)
-        if model.live.two_trucks and model.live.vehicle in HL93_VEHICLES:
-            if include_lane and basis.ns > 2:
-                steps += two_truck_envelope(
-                    basis, model, low, high, info_low, info_high, step
-                )
-        model = model_live
-    # Per-girder live effects (S6-25 FT by zone, or the manual axle factor, on
-    # axles and lane load) and Fs on the dead-load shear of an exterior girder.
-    ls, ds = live_scale(model, basis), dead_scale(model, basis)
-    if ls is not None and model.load_mode != "dead":
-        low *= ls
-        high *= ls
-    if pedestrian and model.load_mode != "dead":
-        # v0.9.96: pedestrians over every combination of loaded spans; the
-        # maintenance vehicle (if any) is an alternative, never added.
-        (p_low, p_info_low), (p_high, p_info_high) = pedestrian_envelope(model, basis)
-        for target, candidate, infos, cand_infos, sense in (
-            (low, p_low, info_low, p_info_low, -1),
-            (high, p_high, info_high, p_info_high, 1),
-        ):
-            for j in np.flatnonzero(sense * candidate > sense * target + 1e-10):
-                target[j] = candidate[j]
-                infos[j] = cand_infos[j]
-    if ds is not None:
-        dead = dead * ds
-    low += dead
-    high += dead
+    if model.load_mode != "dead":
+        if vm is not None and vm.live.factor > 0:
+            low, high, info_low, info_high, steps, timing = live_envelope(model, vm)
+            low, high = low * vm.live.factor, high * vm.live.factor
+            info_low = [dict(r) for r in info_low]
+            info_high = [dict(r) for r in info_high]
+        # Share of the girder: FT by zone or the manual axle factor.
+        share = live_scale(model, basis)
+        if share is not None:
+            low, high = low * share, high * share
+        if model.live.source == "pedestrian":
+            _add_pedestrians(model, basis, low, high, info_low, info_high)
+    low, high = low + dead, high + dead
+    vehicle = _vehicle_summary(model, vm)
+    return {
+        "kind": "mechanical",
+        "x": basis.x.tolist(),
+        "sides": basis.sides,
+        "span_ids": basis.span_ids,
+        "min": _pack(basis, low),
+        "max": _pack(basis, high),
+        "dead": _pack(basis, dead),
+        "extrema": _extrema(basis, low, high, info_low, info_high),
+        "reactions": _reactions(model, basis, low, high, info_low, info_high),
+        "table": _station_table(model, basis, low, high),
+        "case_min": info_low,
+        "case_max": info_high,
+        "stiffness": stiffness_profile(model),
+        "sections": [properties(s) for s in model.sections],
+        "vehicle": vehicle,
+        "meta": {
+            "elapsed": round(time.perf_counter() - started, 3),
+            "travel_step": mesh(model)["step"],
+            "positions": steps,
+            "groups": len(axle_groups(vm.live)) if vm is not None else 0,
+            "spacing_variants": len(vehicle_variants((vm or model).live)),
+            "equilibrium_error": basis.max_equilibrium_error,
+            "pycba": cba.__version__,
+            "mesh": mesh(model),
+            "timing": {k: round(v, 3) for k, v in timing.items()},
+        },
+        "ft": (
+            {
+                "girder": model.distribution.girder,
+                "state": model.distribution.state,
+                "zones": truck_fraction(model)["zones"],
+            }
+            if ft_applied(model) and model.load_mode != "dead"
+            else None
+        ),
+        "model": model.model_dump(),
+    }
+
+
+def _dead_effects(model, basis):
+    """Permanent loads, with Fs on the shear of an exterior girder."""
+    if model.load_mode == "live":
+        return np.zeros(basis.nresponse)
+    # Basis geometry is cached; permanent loads belong to this request.
+    old = basis.model
+    basis.model = model
+    dead, _ = basis.static_dead()
+    basis.model = old
+    skew = dead_scale(model, basis)
+    return dead if skew is None else dead * skew
+
+
+def _add_pedestrians(model, basis, low, high, info_low, info_high):
+    """v0.9.96: pedestrians over every combination of loaded spans; the
+    maintenance vehicle (if any) is an alternative, never added."""
+    (p_low, p_info_low), (p_high, p_info_high) = pedestrian_envelope(model, basis)
+    for target, candidate, infos, cand_infos, sense in (
+        (low, p_low, info_low, p_info_low, -1),
+        (high, p_high, info_high, p_info_high, 1),
+    ):
+        for j in np.flatnonzero(sense * candidate > sense * target + 1e-10):
+            target[j] = candidate[j]
+            infos[j] = cand_infos[j]
+
+
+def _pack(basis, values):
     nx, ns = basis.nx, basis.ns
+    return {
+        "V": values[:nx].tolist(),
+        "M": values[nx : 2 * nx].tolist(),
+        "D": values[2 * nx : 3 * nx].tolist(),
+        "R": values[3 * nx : 3 * nx + ns].tolist(),
+        "Mr": values[3 * nx + ns :].tolist(),
+    }
 
-    def pack(values):
-        return {
-            "V": values[:nx].tolist(),
-            "M": values[nx : 2 * nx].tolist(),
-            "D": values[2 * nx : 3 * nx].tolist(),
-            "R": values[3 * nx : 3 * nx + ns].tolist(),
-            "Mr": values[3 * nx + ns :].tolist(),
-        }
 
+def _vehicle_summary(model, vm):
+    live = (vm or model).live
+    lane_w, fraction, lane_style = lane_parameters(live)
+    if vm is None:
+        weights = offsets = np.zeros(0)
+        lane_w, lane_style = 0.0, "none"
+    else:  # last spacing analysed, as the drawing of the vehicle shows it
+        weights, offsets, _ = list(vehicle_variants(live))[-1]
+    return {
+        "weights": weights.tolist(),
+        "offsets": offsets.tolist(),
+        "lane_w": lane_w,
+        "fraction": fraction,
+        "lane_style": lane_style,
+        "mtq_auto": mtq_active(model),
+        "lane_extent": model.live.lane_extent,
+        "source": model.live.source,
+        "name": live.vehicle if vm is not None else None,
+        "pedestrian_width": (
+            pedestrian_width(model) if model.live.source == "pedestrian" else None
+        ),
+    }
+
+
+def _extrema(basis, low, high, info_low, info_high):
+    nx = basis.nx
     extrema = []
     for response, a, b, senses in (
         ("M", nx, 2 * nx, ["max", "min"]),
@@ -1503,9 +1610,14 @@ def analyse(model: Model):
                     **info[j],
                 }
             )
+    return extrema
+
+
+def _reactions(model, basis, low, high, info_low, info_high):
+    nx, ns = basis.nx, basis.ns
     fixity = support_fixity(model, basis.ei)
     splits = split_stations(basis.x, basis.sides, basis.support_x, model)
-    reactions = [
+    return [
         {
             "support": i + 1,
             "x": float(x),
@@ -1528,6 +1640,10 @@ def analyse(model: Model):
         }
         for i, x in enumerate(basis.support_x)
     ]
+
+
+def _station_table(model, basis, low, high):
+    nx = basis.nx
     table = []
     for i, x in enumerate(basis.x):
         span = basis.span_ids[i]
@@ -1549,55 +1665,7 @@ def analyse(model: Model):
                     "D_max": float(high[2 * nx + i]),
                 }
             )
-    return {
-        "kind": "mechanical",
-        "x": basis.x.tolist(),
-        "sides": basis.sides,
-        "span_ids": basis.span_ids,
-        "min": pack(low),
-        "max": pack(high),
-        "dead": pack(dead),
-        "extrema": extrema,
-        "reactions": reactions,
-        "table": table,
-        "case_min": info_low,
-        "case_max": info_high,
-        "stiffness": stiffness_profile(model),
-        "sections": [properties(s) for s in model.sections],
-        "vehicle": {
-            "weights": weights.tolist(),
-            "offsets": offsets.tolist(),
-            "lane_w": lane_w,
-            "fraction": fraction,
-            "lane_style": lane_style,
-            "mtq_auto": mtq_active(model),
-            "lane_extent": model.live.lane_extent,
-            "source": model.live.source,
-            "name": vehicle_live.vehicle if vm is not None else None,
-            "pedestrian_width": pedestrian_width(model) if pedestrian else None,
-        },
-        "meta": {
-            "elapsed": round(time.perf_counter() - started, 3),
-            "travel_step": step,
-            "positions": steps,
-            "groups": len(groups),
-            "spacing_variants": len(variants),
-            "equilibrium_error": basis.max_equilibrium_error,
-            "pycba": cba.__version__,
-            "mesh": mesh(model),
-            "timing": {k: round(v, 3) for k, v in timing.items()},
-        },
-        "ft": (
-            {
-                "girder": model.distribution.girder,
-                "state": model.distribution.state,
-                "zones": truck_fraction(model)["zones"],
-            }
-            if ft_applied(model) and model.load_mode != "dead"
-            else None
-        ),
-        "model": model.model_dump(),
-    }
+    return table
 
 
 def two_truck_envelope(basis, model, low, high, info_low, info_high, step):

@@ -76,10 +76,8 @@ v1.07, web plate with four angles (``Section.built_up``, riveted or bolted):
 
 v1.07, shear in the end panels (10.10.5.1): ``Resistance.end_panel`` "free"
 (default) sets Ft = 0 over the length a next to each end of the girder
-(``end_panels``); "anchored" counts Ft there, as v1.06 and earlier did; "post"
-(v1.08) counts it when two pairs of bearing stiffeners make a rigid end post
-(``end_post``). 10.10.6.1 gives the largest
-stiffener spacing, 67 500 h/(h/w)² when h/w > 150, else 3 h.
+(``end_panels``); "anchored" counts Ft there, as v1.06 and earlier did.
+10.10.6.1 gives the largest stiffener spacing, 67 500 h/(h/w)² when h/w > 150, else 3 h.
 
 v0.9.99: the effects compared can be the permanent loads only, the live load
 only or both (``Resistance.effects``); the sheet of a station also gives the
@@ -280,25 +278,6 @@ def classes(s: Section, fy: float, steel: bool = False) -> dict:
     return out
 
 
-def end_post(h: float, w: float, r: Resistance) -> dict:
-    """Two pairs of bearing stiffeners as a rigid end post (v1.08).
-
-    S6 10.10.5.1 keeps Ft in an end panel when "means are provided to anchor
-    the tension field", without a criterion. The one used is EN 1993-1-5,
-    9.3.1: centre-to-centre distance e > 0.1 h and, for each pair of
-    stiffeners, an area of at least 4 h w² / e.
-    """
-    e, area = r.end_post_spacing, r.end_post_area
-    e_min, area_min = 0.1 * h, 4 * h * w**2 / e if e else math.inf
-    return {
-        "e": e,
-        "e_min": e_min,
-        "area": area,
-        "area_min": area_min,
-        "rigid": e > e_min and area >= area_min,
-    }
-
-
 def shear(s: Section, r: Resistance, fy: float, end_panel: bool = False) -> dict:
     """S6-25 10.10.5.1, fabricated girder: Aw = h w.
 
@@ -327,8 +306,7 @@ def shear(s: Section, r: Resistance, fy: float, end_panel: bool = False) -> dict
         ft = (0.5 * fy - 0.866 * fcr) * field
     # 10.10.5.2: stiffened webs relying on the tension field.
     tension = bool(r.stiffened and ratio > low)
-    post = end_post(h, w, r) if r.stiffened and r.end_panel == "post" else None
-    if end_panel and (r.end_panel == "free" or (post and not post["rigid"])):
+    if end_panel and r.end_panel == "free":
         ft, tension = 0.0, False
     fs = fcr + ft
     # 10.10.6.1: largest spacing of the transverse stiffeners.
@@ -351,7 +329,6 @@ def shear(s: Section, r: Resistance, fy: float, end_panel: bool = False) -> dict
         "tension_field": tension,
         "tension": tension,
         "end_panel": end_panel,
-        "end_post": post,
         "a_max": a_max,
         "needs_stiffeners": ratio > 150,
     }
@@ -874,7 +851,7 @@ def station_forces(result, i, effects="both"):
     return hi_m, lo_m, hi_v, lo_v
 
 
-def _station_effects(result, i, m_steel, effects="both"):
+def station_effects(result, i, m_steel, effects="both"):
     m_hi, m_lo, v_hi, v_lo = station_forces(result, i, effects)
     mf_pos = max(m_hi, 0.0)
     mf_neg = max(-m_lo, 0.0)
@@ -1041,6 +1018,30 @@ def _finite(v):
     return None if v is None or not math.isfinite(v) else v
 
 
+def station_bases(model, result, settings: Resistance, negative, segments, panels):
+    """(section index, section key, ``section_resistance``) of every station,
+    None where the section in force is not a steel girder."""
+    from .sections import section_source
+
+    cache = {}
+    for i, (x, side) in enumerate(zip(result["x"], result["sides"])):
+        source, section = section_source(model, x, side)
+        if section.kind != "girder":
+            yield None
+            continue
+        kind = settings.type_of(source, section)
+        key = (json.dumps(section.model_dump(), sort_keys=True), kind)
+        ltb = segments[i] if segments else None
+        # The end panel only matters when its tension field is not anchored.
+        end = panels[i] and settings.end_panel != "anchored"
+        full = key + (_ltb_key(ltb), end)
+        if full not in cache:
+            cache[full] = section_resistance(
+                section, kind, settings, negative, ltb, end
+            )
+        yield source, key, cache[full]
+
+
 def resistance_all(model, result, settings: Resistance, index=None) -> dict:
     """Resistance at every station (or the full sheet at station ``index``).
 
@@ -1070,7 +1071,7 @@ def resistance_all(model, result, settings: Resistance, index=None) -> dict:
         source, section = section_source(model, x, side)
         if section.kind != "girder":
             raise ValueError("resistance.girder")
-        mf_pos, mf_neg, mfd, vf = _station_effects(result, index, m_steel, effects)
+        mf_pos, mf_neg, mfd, vf = station_effects(result, index, m_steel, effects)
         kind = settings.type_of(source, section)
         if not negative:
             mf_neg = mfd = 0.0
@@ -1116,31 +1117,22 @@ def resistance_all(model, result, settings: Resistance, index=None) -> dict:
             props=section_properties(section),
         )
         return _clean(out)
-    keys, cache = {}, {}
+    keys = set()
     names = [s.name for s in model.sections]
     rows = {k: [] for k in ("Mr_pos", "Mr_neg", "Vr", "r_pos", "r_neg", "r_v", "r_mv")}
     rows.update(section=[], kind=[], class_pos=[], class_neg=[])
     if segments:
         rows.update(omega2_pos=[], omega2_neg=[])
-    for i, (x, side) in enumerate(zip(result["x"], result["sides"])):
-        source, section = section_source(model, x, side)
-        if section.kind != "girder":
+    stations = station_bases(model, result, settings, negative, segments, panels)
+    for i, station in enumerate(stations):
+        if station is None:
             for v in rows.values():
                 v.append(None)
             continue
-        kind = settings.type_of(source, section)
-        key = (json.dumps(section.model_dump(), sort_keys=True), kind)
+        source, key, base = station
+        keys.add(key)
         ltb = segments[i] if segments else None
-        # The end panel only matters when its tension field may not be anchored.
-        end = panels[i] and settings.end_panel != "anchored"
-        full = key + (_ltb_key(ltb), end)
-        if full not in cache:
-            cache[full] = section_resistance(
-                section, kind, settings, negative, ltb, end
-            )
-        keys.setdefault(key, len(keys))
-        base = cache[full]
-        mf_pos, mf_neg, mfd, vf = _station_effects(result, i, m_steel, effects)
+        mf_pos, mf_neg, mfd, vf = station_effects(result, i, m_steel, effects)
         if not negative:
             mf_neg = mfd = 0.0
         chk = station_check(base, mf_pos, mf_neg, mfd, vf)

@@ -557,20 +557,19 @@ class Resistance(InputModel):
     effects: Literal["both", "dead", "live"] = "both"
     # v1.07: panel of length a next to each end of a girder (10.10.5.1):
     # "free": Ft = 0, the rule of the code unless means are provided to anchor
-    # the tension field; "anchored": Ft counted as in the other panels (what
-    # v1.06 and earlier always did, unsafe without an end post).
-    # v1.08 "post": two pairs of stiffeners at the bearing. They anchor the
-    # tension field when they make a rigid end post (EN 1993-1-5, 9.3.1), which
-    # ``resistance.end_post`` checks for each section; if not, Ft = 0.
-    end_panel: Literal["anchored", "free", "post"] = "free"
-    # 0 = not entered: no end post is assumed.
-    end_post_spacing: float = Field(default=0, ge=0, le=100000)  # e, mm
-    # Area of one pair of stiffeners (both faces of the web), mm².
-    end_post_area: float = Field(default=0, ge=0, le=10_000_000)
+    # the tension field; "anchored": Ft counted as in the other panels, for
+    # the engineer to choose when a detail such as a double bearing stiffener
+    # anchors it (the code gives no numerical criterion).
+    end_panel: Literal["anchored", "free"] = "free"
     # v1.05: ω2 of 10.10.2.3 computed at each station from the factored
     # moments of its unbraced segment (segments of length L from the start of
     # each span); off: ω2 = 1 as before.
     omega2_auto: bool = False
+    # v1.09: resistance adjustment factors U of the evaluation (S6 14.14.2),
+    # for the moment and for the shear. None: value of Table 14.10 for the
+    # failure mode found at each station (``evaluation.U_TABLE``).
+    u_moment: float | None = Field(default=None, gt=0, le=2)
+    u_shear: float | None = Field(default=None, gt=0, le=2)
 
     @model_validator(mode="before")
     @classmethod

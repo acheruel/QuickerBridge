@@ -10,7 +10,10 @@ function select(key,path,value,options) {
  const id = "f-"+path.replaceAll(".","-");
  return `<label class="field" for="${id}"><span>${esc(t(key))}</span><select id="${id}" data-path="${path}">${options.map(([v,label])=>`<option value="${v}" ${String(v)===String(value)?'selected':''}>${esc(label)}</option>`).join('')}</select></label>`;
 }
+// v0.9.96: with pedestrians the only vehicle is the optional maintenance one.
+const pedestrianOn=()=>model?.live?.source==='pedestrian';
 function vehiclePattern(live=model.live) {
+ if(live===model.live&&pedestrianOn())return pedSettings().maintenance?{weights:[24,56],spaces:[2]}:{weights:[],spaces:[]};
  if(qbEvalOn(live)){const W=625,n={1:5,2:4,3:3}[live.evaluation];return {weights:[.08,.2,.2,.28,.24].slice(0,n).map(f=>+(f*W).toFixed(6)),spaces:[3.6,1.2,6.6,6.6].slice(0,n-1)};}
  const canadian=live.vehicle==='CL625'?[50,125,125,175,150]:live.vehicle==='CL750QC'?[50,160,160,200,180]:null;
  if(canadian)return {weights:canadian,spaces:[3.6,1.2,6.6,6.6]};
@@ -26,12 +29,19 @@ function vehiclePattern(live=model.live) {
 // v0.9.97: S6-25 Section 14 evaluation level (Figure 14.1) of CL-625 / CL-750-QC.
 function qbEvalOn(live=model?.live){return !!live&&live.vehicle==='CL625'&&['1','2','3'].includes(String(live.evaluation||'design'));}
 function qbEvalLane(live=model?.live){return {A:9,B:8,CD:7,C:7,D:7}[live?.road_class||'A'];}
-function vehicleName(vehicle=model.live.vehicle) {if(vehicle===model?.live?.vehicle&&qbEvalOn())return `CL${model.live.evaluation}-625`;return vehicle==='CL625'?'CL-625':vehicle==='CL750QC'?'CL-750-QC':vehicle==='HL93Truck'?t('hl93Truck'):vehicle==='HL93Tandem'?t('hl93Tandem'):vehicle==='Cooper'?t('cooper'):vehicle==='Maintenance'?t('maintenance'):t('custom');}
+function vehicleName(vehicle) {
+ if(vehicle===undefined){
+  if(pedestrianOn())return pedSettings().maintenance?`${t('pedestrianShort')} / ${t('maintenance')}`:t('pedestrianShort');
+  vehicle=model.live.vehicle;
+ }
+ if(vehicle===model?.live?.vehicle&&qbEvalOn())return `CL${model.live.evaluation}-625`;return vehicle==='CL625'?'CL-625':vehicle==='CL750QC'?'CL-750-QC':vehicle==='HL93Truck'?t('hl93Truck'):vehicle==='HL93Tandem'?t('hl93Tandem'):vehicle==='Cooper'?t('cooper'):vehicle==='Maintenance'?t('maintenance'):t('custom');}
 function canadianLaneVehicle(vehicle=model.live.vehicle) {return ['CL625','CL750QC','custom'].includes(vehicle);}
 // v1.07: the axle values of the sketch are the loads of the vehicle itself. Only
 // the lane case reduces them (80 % or 63 %); never the axle factor, FT, the dynamic
 // allowance or a load factor.
-function visualAxleFactor(record=snap?.record) {const lane=record?record.case==='lane':model.live.case==='lane';return lane&&canadianLaneVehicle()?(record?.fraction??(model.live.vehicle==='CL625'||qbEvalOn()?.8:model.live.lane_fraction)):1;}
+function visualAxleFactor(record=snap?.record) {
+ if(pedestrianOn())return 1;
+ const lane=record?record.case==='lane':model.live.case==='lane';return lane&&canadianLaneVehicle()?(record?.fraction??(model.live.vehicle==='CL625'||qbEvalOn()?.8:model.live.lane_fraction)):1;}
 function positionBounds() {
  const total=model.spans.reduce((v,s)=>v+s.length,0),{spaces}=vehiclePattern(),wheelbase=spaces.reduce((v,s)=>v+s,0);
  return manualDirection==='forward'?{min:0,max:total+wheelbase}:{min:-wheelbase,max:total};
@@ -47,6 +57,16 @@ function inputGroup(key,title,body,defaultOpen=true,meta=''){
  return `<details class="input-group" data-group="${key}" ${open?'open':''}><summary><span class="group-title">${title}</span>${meta?`<span class="group-meta">${meta}</span>`:''}</summary><div class="group-body">${body}</div></details>`;
 }
 function renderInputs() {
+ // The Résistance tab draws its own panel (resistance.js).
+ if(model&&inputPanel==='resistance')resInputsRender();else drawInputs();
+ if(model&&inputPanel==='geometry')jointInputs();
+ qbEmit('inputs');
+}
+function jointInputs() {
+ const supports=$('#input-content details[data-group="geo-supports"]');if(!supports)return;
+ supports.insertAdjacentHTML('afterend',jointGroup());qbEnhance($('#input-content details[data-group="geo-joint"]'));
+}
+function drawInputs() {
  if (!model) return;
  let html="";
  if(inputPanel==="geometry") {
@@ -121,14 +141,33 @@ function translate() {
  renderInputs();renderResults();renderBeam();updateProjectState();
  if(result && !$('#excel').disabled) $('#status').textContent=t('ready');
  else if($('#status').classList.contains('busy')) $('#status').textContent=t('solving');
+ translateNames();qbGovTip();qbEmit('language');
+}
+// Accessible names and texts that carry no data-i18n key.
+function translateNames() {
+ const name=(selector,text)=>$(selector)?.setAttribute('aria-label',text),fr=lang==='fr';
+ name('#analysis-type',t('analysisType'));name('#load-mode',t('loadCase'));name('#case-band',t('caseBand'));name('#collapse-inputs',t('collapseMobile'));
+ name('#display-mode',fr?'Affichage':'Display');name('.input-tabs',fr?'Données du modèle':'Model data');name('.view-tabs',fr?'Vue des résultats':'Results view');
+ const panel=$('#panel-toggle'),keys=$('#qb-chart-keys'),title=$('#results-title'),dialog=$('#replace-dialog');
+ if(panel){panel.title=t(document.body.classList.contains('focus-results')?'panelShow':'panelHide');name('#panel-toggle',panel.title);}
+ if(keys)keys.textContent=t('chartKeys');
+ if(title)title.textContent=fr?'Résultats':'Results';
+ if(dialog?.dataset.kind)qbReplaceKind(dialog.dataset.kind);
+ qbExcelHint();if(qbAutoFound)qbRestoreBar(qbAutoFound);
 }
 function setValue(path,value) {
  const keys=path.split('.');let obj=model;
  for(const key of keys.slice(0,-1)) obj=obj[key];
  obj[keys.at(-1)]=value;
 }
+// A joint switched on lands in the middle of the last span when its x is not valid.
+function placeNewJoint() {
+ const j=jointSettings();j.kind='cut';if(jointValid(j.x)&&j.x!==10)return;
+ const s=jointStarts(),k=model.spans.length-1;j.x=+((s[k]+s[k+1])/2).toFixed(2);
+}
 function onInput(event) {
- const el=event.target;if(el.id==='project-name'){projectName=el.value.slice(0,120);updateProjectState();return}if(!el.dataset.path)return;
+ const el=event.target;if(model&&el.dataset?.path==='joint.enabled'&&el.checked)placeNewJoint();
+ if(el.id==='project-name'){projectName=el.value.slice(0,120);updateProjectState();return}if(!el.dataset.path)return;
  const path=el.dataset.path;
  if(isNumInput(el) && (!el.validity.valid||el.value==='')) { if(path.startsWith('distribution.')||path.startsWith('resistance.')||/^sections\.\d+\.composite\./.test(path)){updateProjectState();return;} invalidate(t('invalid'));return; }
  let value=el.type==='checkbox'?el.checked:isNumInput(el)?+(numValue(el)*Number(el.dataset.scale||1)).toPrecision(12):el.value;
@@ -189,6 +228,15 @@ function invalidate(message) {
  revision++;snapRevision++;clearTimeout(timer);clearTimeout(positionTimer);$('#error').textContent=message;$('#error').classList.remove('hidden');$('#status').textContent=t('failed');$('#status').classList.remove('busy');$('#excel').disabled=true;$('#charts').classList.add('stale');updateProjectState();
 }
 function changed() {
+ commitChange();refreshTotalLength();
+}
+// Total length and its group summary follow every committed change.
+function refreshTotalLength() {
+ const total=$('#total-length');if(!total||!model)return;
+ const text=`${fmt(model.spans.reduce((v,s)=>v+s.length,0))} m`,meta=total.closest('details')?.querySelector('.group-meta');
+ total.textContent=text;if(meta&&/m$/.test(meta.textContent.trim()))meta.textContent=text;
+}
+function commitChange() {
  clearExcelFile();
  if($$('input[data-path].qb-num,input[data-path][type="number"]').some(el=>!el.validity.valid||el.value==='')){invalidate(t('invalid'));return;}
  stopAnimation();revision++;snapRevision++;clearTimeout(timer);clearTimeout(positionTimer);snap=null;influenceData=null;traverseData=null;display='envelope';$('#error').classList.add('hidden');$('#status').textContent=t(engineReady?'solving':'solvingAfterBoot');$('#status').classList.add('busy');$('#excel').disabled=true;$('#charts').classList.add('stale');renderBeam();updateProjectState();timer=setTimeout(()=>calculate(revision),calcDelay());

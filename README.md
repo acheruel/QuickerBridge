@@ -8,7 +8,7 @@ lines, vibration modes and the CSA S6-25 truck load fraction FT, for girders of 
 
 ![QuickerBridge, envelopes of a two-span steel girder under CL-750-QC](docs/screenshots/envelopes.png)
 
-*Version 1.08 · 2026-12-26 · Anthony Chéruel · [Version history](CHANGELOG.md)*
+*Version 1.09 · 2026-12-26 · Anthony Chéruel · [Version history](CHANGELOG.md)*
 
 ## Scope
 
@@ -19,6 +19,9 @@ lines, vibration modes and the CSA S6-25 truck load fraction FT, for girders of 
   piers, deck cut; steel plate girders, riveted girders (web and four angles), NEBT
   precast girders or direct EI, composite
   inertia, non-prismatic haunches.
+- **Evaluation of existing bridges:** live load capacity factor F along the bridge in
+  moment and in shear (CSA S6, 14.15), with the resistance adjustment factor U of
+  Table 14.10 or an imposed value.
 - **Section designer:** any drawn cross-section (plates, angles, profiles, polygons,
   holes, several materials, slab on girders): A, I, S, Z, J, Cw, centroid, shear centre,
   shear areas, β. Girders go to the bridge ready for the resistance checks.
@@ -31,11 +34,13 @@ lines, vibration modes and the CSA S6-25 truck load fraction FT, for girders of 
 
 ![Resistance sheet of a riveted girder (S6-25 Section 10)](docs/screenshots/resistance-sheet.png)
 
+![Evaluation: factor F along the bridge (CSA S6 Section 14)](docs/screenshots/evaluation.png)
+
 ## Use
 
 - **Web:** open the link above in a recent Chrome, Edge or Firefox.
-- **Offline:** download `QuickerBridge-v<version>-<date>.html` from the repository root or
-  the releases and open it. An Internet connection is needed the first time, to download
+- **Offline:** download `QuickerBridge-v<version>-<date>.html` from the
+  [latest release](https://github.com/acheruel/QuickerBridge/releases/latest) and open it. An Internet connection is needed the first time, to download
   the calculation engine.
 
 > **Indicative preliminary values only; not a substitute for detailed design.**
@@ -46,6 +51,9 @@ Validation: [VALIDATION.md](VALIDATION.md) · [NONPRISMATIC.md](NONPRISMATIC.md)
 Development: [README_DEVELOPER.md](README_DEVELOPER.md)
 
 ## Credits and licence
+
+QuickerBridge is free software, © 2026 Anthony Chéruel, under the
+[GPL-3.0-or-later](LICENSE).
 
 The beam solver is [PyCBA](https://github.com/ccaprani/pycba) by Colin Caprani
 (AGPL-3.0-or-later), included with local changes, running on

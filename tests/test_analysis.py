@@ -1129,3 +1129,26 @@ def test_display_settings_share_the_cached_structure():
     slab.sections[0].composite = CompositeSlab()
     assert structure_key(slab) == structure_key(base)
     np.testing.assert_array_equal(analyse(slab)["max"]["M"], analyse(base)["max"]["M"])
+
+
+def test_kept_envelope_gives_the_results_of_a_new_one():
+    # v1.09: factors and permanent loads reuse the last vehicle crossings.
+    import copy
+
+    from quickerbridge import engine
+
+    model = Model()
+    first = engine.analyse(model)
+    before = copy.deepcopy(first)
+    model.live.factor, model.live.axle_factor, model.dead[0].w = 1.7, 0.6, 33
+    size = len(engine._envelopes)
+    kept = engine.analyse(model)
+    assert len(engine._envelopes) == size  # nothing computed again
+    engine._envelopes.clear()
+    fresh = engine.analyse(model)
+    for result in (kept, fresh):
+        result.pop("meta")  # timings
+    assert kept == fresh
+    assert first == before  # results already given are not modified
+    model.live.dynamic = False  # on the axles only: another envelope
+    assert engine.analyse(model)["max"]["M"] != kept["max"]["M"]

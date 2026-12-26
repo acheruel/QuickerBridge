@@ -1,7 +1,14 @@
 "use strict";
 // Project file, examples, reset, undo / redo, autosave, Excel export.
 
+// The one place every model change passes through.
 function updateProjectState() {
+ const dirty=refreshProjectState();qbTrack();
+ // Editing on while the restore offer is pending declines it.
+ if(dirty&&qbAutoFound&&qbHist.undo.length){qbAutoFound=null;qbRestoreBar(null);qbAutoArmed=true;}
+ qbAutosave(dirty);qbEmit('project-state');return dirty;
+}
+function refreshProjectState() {
  const invalid=$$('input[data-path].qb-num,input[data-path][type="number"]').some(el=>!el.validity.valid||el.value==='');
  const dirty=!!model&&(modelText()!==savedModel||projectName!==savedProjectName||invalid);
  if(document.activeElement!==$('#project-name'))$('#project-name').value=projectName||t('untitled');
@@ -25,10 +32,11 @@ async function validateSelectedProject(file) {
  return solver.request('validate_project',{text:await file.text()});
 }
 function applyProject(project) {
+ qbEmit('project-opening');
  showView('diagrams');revision++;snapRevision++;clearTimeout(timer);clearExcelFile();result=null;jobId=null;snap=null;display='envelope';
  model=clone(project.model);projectName=project.name;savedModel=modelText();savedProjectName=projectName;inputPanel='geometry';view='diagrams';
  $$('[data-mode]').forEach(el=>el.classList.toggle('active',el.dataset.mode===model.load_mode));$$('[data-panel]').forEach(el=>el.classList.toggle('active',el.dataset.panel===inputPanel));
- renderInputs();updateProjectState();changed();
+ renderInputs();updateProjectState();changed();qbEmit('project-opened');
 }
 async function openSelectedProject(file) {
  let project;
@@ -82,14 +90,20 @@ async function loadExample(id){
  let project={format:'QuickerBridgeProject',schema_version:QB_META.schema||12,app_version:QB_META.version,name:ex.name[lang]||ex.name.fr,saved_at:new Date().toISOString(),model:clone(ex.model)};
  if(engineReady){try{project=await solver.request('validate_project',{text:JSON.stringify(project)});}catch(e){console.error(e);showError(t('projectInvalid'),true);return;}}
  pendingProject=project;
- if(updateProjectState())$('#replace-dialog').showModal();else{pendingProject=null;applyProject(project);}
+ if(updateProjectState()){qbReplaceKind('example');$('#replace-dialog').showModal();}else{pendingProject=null;applyProject(project);}
 }
 function updateStructureName(){const el=$('#structure-name');if(el)el.textContent=projectName||t('untitled');}
 // --- Reset through the unsaved-changes dialog --------------------------------
+// The dialog names what is about to replace the model.
 function qbReplaceKind(kind){
- const d=$('#replace-dialog');if(!d)return;const reset=kind==='reset';d.dataset.kind=kind;
- d.querySelector('h2').textContent=t(reset?'resetTitle':'unsavedTitle');d.querySelector('p').textContent=t(reset?'resetBody':'unsavedBody');
- d.querySelector('button[value="discard"]').textContent=t(reset?'discardReset':'discard');d.querySelector('button[value="save"]').textContent=t(reset?'saveThenReset':'saveThenOpen');
+ const d=$('#replace-dialog');if(!d)return;d.dataset.kind=kind;
+ const [title,body,discard,save]={
+  reset:['resetTitle','resetBody','discardReset','saveThenReset'],
+  example:['unsavedTitle','exampleBody','loadNoSave','saveThenLoad'],
+  open:['unsavedTitle','unsavedBody','openNoSave','saveThenOpen'],
+ }[kind]||['unsavedTitle','unsavedBody','discard','saveThenOpen'];
+ d.querySelector('h2').textContent=t(title);d.querySelector('p').textContent=t(body);
+ d.querySelector('button[value="discard"]').textContent=t(discard);d.querySelector('button[value="save"]').textContent=t(save);
 }
 function qbDoReset(){
  model=clone(defaultModel);if(lang==='fr')model.dead[0].name=t('permanentName');projectName=t('untitled');

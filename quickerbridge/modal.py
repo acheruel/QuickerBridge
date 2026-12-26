@@ -161,16 +161,65 @@ def analyse_modal(model: Model) -> dict:
         raise ValueError("modal.no_mass")
     per_span = engine_mesh(model)["modal"]
     elements = mesh(model, profile, per_span)
-    n_nodes = len(elements) + 1
     eis = [span_ei(model, i) for i in range(len(lengths))]
     x_nodes = np.r_[elements[0][1], [gx0 + h for _, gx0, _, h in elements]]
     support_x = np.r_[0.0, np.cumsum(lengths)]
     support_nodes = [int(np.argmin(np.abs(x_nodes - x))) for x in support_x]
+    dofs = _dof_map(model, joint, x_nodes, support_nodes)
+    ndof = dofs["count"]
+    K = np.zeros((ndof, ndof))
+    M = np.zeros((ndof, ndof))
+    mean_mass = total_mass / total_length
+    # A massless stretch (partial permanent load) would make M singular; a
+    # negligible floor keeps it positive definite without changing results.
+    floor = 1e-6 * mean_mass
+    unloaded = 0.0
+    for e, (span, gx0, lx0, h) in enumerate(elements):
+        m = _mass_at(profile, gx0 + h / 2)
+        if m <= 0:
+            unloaded += h
+        q = np.array(
+            [dofs["vr"][e], dofs["rr"][e], dofs["v"][e + 1], dofs["rl"][e + 1]]
+        )
+        K[np.ix_(q, q)] += _stiffness(eis[span], lx0, h)
+        M[np.ix_(q, q)] += _mass(max(m, floor), h)
+    fixed = _restraints(model, joint, dofs, K, x_nodes, support_nodes, (lo, hi))
+    free = np.setdiff1d(np.arange(ndof), fixed)
+    Kff, Mff = K[np.ix_(free, free)], M[np.ix_(free, free)]
+    w2, vectors = _eigen(Kff, Mff)
+    count = int(min(settings.modes, len(w2)))
+    out_x, modes, shapes = _modes(
+        w2[:count], vectors, Mff, dofs, free, x_nodes, total_mass
+    )
+    references = _references(eis, lengths, support_x, profile)
+    return {
+        "kind": "modal",
+        "x": [round(float(v), 5) for v in out_x],
+        "support_x": [float(v) for v in support_x],
+        "supports": list(model.supports),
+        "modes": modes,
+        "shapes": shapes,
+        "mass": {
+            "source": settings.mass_source,
+            "total_t": total_mass,
+            "mean_t_per_m": mean_mass,
+            "unloaded_length": unloaded,
+            "profile": [[a, b, m] for a, b, m in profile],
+        },
+        "references": references,
+        "elements": len(elements),
+        "time_ms": (time.perf_counter() - started) * 1000,
+    }
+
+
+def _dof_map(model, joint, x_nodes, support_nodes):
+    """Deflection and rotation numbers of each node, seen from the left and
+    from the right (``v``/``rl`` and ``vr``/``rr``)."""
+    n_nodes, nspan = len(x_nodes), len(model.spans)
     # Isostatic spans: at a support next to a released member end, the two
     # sides get independent rotations (a hinge). The rotational restraint of
     # a fixed/spring support acts only on the sides that are not released.
     releases = end_releases(model)
-    nspan = len(lengths)
     split, restrained_sides = {}, {}
     for j, node in enumerate(support_nodes):
         left = releases[j - 1][1] if j > 0 else None
@@ -196,21 +245,22 @@ def analyse_modal(model: Model) -> dict:
         rl.append(count)
         rr.append(count + 1 if split.get(node) else count)
         count += 2 if split.get(node) else 1
-    ndof = count
-    K = np.zeros((ndof, ndof))
-    M = np.zeros((ndof, ndof))
-    mean_mass = total_mass / total_length
-    # A massless stretch (partial permanent load) would make M singular; a
-    # negligible floor keeps it positive definite without changing results.
-    floor = 1e-6 * mean_mass
-    unloaded = 0.0
-    for e, (span, gx0, lx0, h) in enumerate(elements):
-        m = _mass_at(profile, gx0 + h / 2)
-        if m <= 0:
-            unloaded += h
-        dofs = np.array([vr[e], rr[e], vdof[e + 1], rl[e + 1]])
-        K[np.ix_(dofs, dofs)] += _stiffness(eis[span], lx0, h)
-        M[np.ix_(dofs, dofs)] += _mass(max(m, floor), h)
+    return {
+        "count": count,
+        "v": vdof,
+        "vr": vr,
+        "rl": rl,
+        "rr": rr,
+        "sides": restrained_sides,
+        "joint": joint_node,
+    }
+
+
+def _restraints(model, joint, dofs, K, x_nodes, support_nodes, kept):
+    """Fixed degrees of freedom; the rotational springs are added to ``K``."""
+    lo, hi = kept
+    vdof, vr, rl, rr = dofs["v"], dofs["vr"], dofs["rl"], dofs["rr"]
+    restrained_sides, joint_node = dofs["sides"], dofs["joint"]
     fixed = []
     for j, kind in enumerate(model.supports):
         node = support_nodes[j]
@@ -225,7 +275,7 @@ def analyse_modal(model: Model) -> dict:
                 K[dof, dof] += float(model.support_springs[j])
     if joint and joint[2] != "both":
         # Removed part: every degree of freedom fixed.
-        for node in range(n_nodes):
+        for node in range(len(x_nodes)):
             if node == joint_node:
                 fixed += (
                     [vr[node], rr[node]]
@@ -237,16 +287,22 @@ def analyse_modal(model: Model) -> dict:
                 )
             elif (x_nodes[node] > hi) if joint[2] == "left" else (x_nodes[node] < lo):
                 fixed += sorted({vdof[node], vr[node], rl[node], rr[node]})
-    free = np.setdiff1d(np.arange(ndof), fixed)
-    Kff, Mff = K[np.ix_(free, free)], M[np.ix_(free, free)]
+    return fixed
+
+
+def _eigen(Kff, Mff):
     try:
         from scipy.linalg import eigh
     except ImportError:  # pragma: no cover - browser without the lite shim
         from ._scipy_lite import eigh
     w2, vectors = eigh(Kff, Mff)
     order = np.argsort(w2)
-    w2, vectors = np.clip(w2[order], 0, None), vectors[:, order]
-    count = int(min(settings.modes, len(w2)))
+    return np.clip(w2[order], 0, None), vectors[:, order]
+
+
+def _modes(w2, vectors, Mff, dofs, free, x_nodes, total_mass):
+    """Frequencies, modal masses and shapes (largest deflection = 1)."""
+    ndof, vdof, vr = dofs["count"], dofs["v"], dofs["vr"]
     # Vertical rigid-body influence vector: modal participation to a uniform
     # vertical excitation, as a share of the total mass of the deck.
     r = np.zeros(ndof)
@@ -255,7 +311,7 @@ def analyse_modal(model: Model) -> dict:
     r = r[free]
     # Output points: the two deck ends of a cut share their x.
     out_x, out_dof = [], []
-    for node in range(n_nodes):
+    for node in range(len(x_nodes)):
         out_x.append(x_nodes[node])
         out_dof.append(vdof[node])
         if vr[node] != vdof[node]:
@@ -263,7 +319,7 @@ def analyse_modal(model: Model) -> dict:
             out_dof.append(vr[node])
     out_x = np.asarray(out_x)
     modes, shapes = [], []
-    for n in range(count):
+    for n in range(len(w2)):
         phi = vectors[:, n]
         generalized = float(phi @ Mff @ phi)
         gamma = float(phi @ Mff @ r)
@@ -288,6 +344,11 @@ def analyse_modal(model: Model) -> dict:
             }
         )
         shapes.append([round(float(value), 5) for value in v])
+    return out_x, modes, shapes
+
+
+def _references(eis, lengths, support_x, profile):
+    """First frequency of each span taken alone, simply supported."""
     references = []
     for i, length in enumerate(lengths):
         ei = eis[i]
@@ -311,21 +372,4 @@ def analyse_modal(model: Model) -> dict:
                 ),
             }
         )
-    return {
-        "kind": "modal",
-        "x": [round(float(v), 5) for v in out_x],
-        "support_x": [float(v) for v in support_x],
-        "supports": list(model.supports),
-        "modes": modes,
-        "shapes": shapes,
-        "mass": {
-            "source": settings.mass_source,
-            "total_t": total_mass,
-            "mean_t_per_m": mean_mass,
-            "unloaded_length": unloaded,
-            "profile": [[a, b, m] for a, b, m in profile],
-        },
-        "references": references,
-        "elements": len(elements),
-        "time_ms": (time.perf_counter() - started) * 1000,
-    }
+    return references

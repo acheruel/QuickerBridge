@@ -214,3 +214,28 @@ def test_every_app_script_is_strict():
     for name in BUILD["APP_SCRIPTS"]:
         text = (ROOT / "dist" / name).read_text(encoding="utf-8")
         assert text.startswith('"use strict";'), name
+
+
+def test_each_javascript_function_has_one_definition():
+    # v1.09: a module follows another one with qbOn(event, fn) (js/core.js); it
+    # never replaces nor redefines its functions.
+    text = {
+        name: (ROOT / "dist" / name).read_text(encoding="utf-8")
+        for name in BUILD["APP_SCRIPTS"] + BUILD["MODULES"]
+        if not name.startswith("vendor/")
+    }
+    defined = [
+        name
+        for source in text.values()
+        for name in re.findall(r"^(?:async )?function (\w+)", source, re.M)
+    ]
+    assert len(defined) > 400
+    assert sorted(defined) == sorted(set(defined))
+    replaced = re.compile(
+        rf"(?<![\w.$])({'|'.join(defined)})\s*=\s*(?:async )?function"
+    )
+    assert {k: m for k, v in text.items() if (m := replaced.findall(v))} == {}
+    # Every event listened to is emitted somewhere.
+    source = "\n".join(text.values())
+    heard = set(re.findall(r"qbOn\('([\w-]+)'", source))
+    assert heard and heard <= set(re.findall(r"qbEmit\('([\w-]+)'", source))

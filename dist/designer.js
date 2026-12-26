@@ -594,10 +594,10 @@ document.addEventListener('change',e=>{
  else if(el.dataset.ds==='E'&&p.material!=='concrete'&&p.E!==DS_MATERIALS[p.material].E&&p.material!=='custom'){p.material='custom';dsCommit();}
 });
 // Undo, another project or another language: the open window follows the model.
-{const f=updateProjectState;updateProjectState=function(){const r=f.apply(this,arguments);if(dsOpenNow()&&!dsMoving&&dsSignature()!==dsSeen)setTimeout(()=>{if(!dsOpenNow()||dsSignature()===dsSeen)return;dsSeen=dsSignature();dsIndex=Math.max(0,Math.min(dsIndex,dsList().length-1));if(!dsParts()[dsSel])dsSel=null;dsRenderSide();dsRenderCanvas();dsRequest(0);},0);return r;};}
-{const f=translate;translate=function(){const r=f.apply(this,arguments);dsNote='';if(dsOpenNow())dsRenderAll();return r;};}
+qbOn('project-state',()=>{if(dsOpenNow()&&!dsMoving&&dsSignature()!==dsSeen)setTimeout(()=>{if(!dsOpenNow()||dsSignature()===dsSeen)return;dsSeen=dsSignature();dsIndex=Math.max(0,Math.min(dsIndex,dsList().length-1));if(!dsParts()[dsSel])dsSel=null;dsRenderSide();dsRenderCanvas();dsRequest(0);},0);});
+qbOn('language',()=>{dsNote='';if(dsOpenNow())dsRenderAll();});
 // Entry point: top of the Sections tab.
-{const f=renderInputs;renderInputs=function(){const r=f.apply(this,arguments);if(model&&inputPanel==='sections'&&!$('#input-content [data-designer-open]')){const n=dsList().length;$('#input-content').insertAdjacentHTML('afterbegin',`<button type="button" class="sp-open-main ds-open" data-designer-open><span class="sp-ico" aria-hidden="true">✎</span><span class="sp-txt"><b>${t('dsOpen')}${n?` · ${n}`:''}</b><small>${t('dsOpenSub')}</small></span><span class="sp-go" aria-hidden="true">↗</span></button>`);}return r;};}
+qbOn('inputs',()=>{if(model&&inputPanel==='sections'&&!$('#input-content [data-designer-open]')){const n=dsList().length;$('#input-content').insertAdjacentHTML('afterbegin',`<button type="button" class="sp-open-main ds-open" data-designer-open><span class="sp-ico" aria-hidden="true">✎</span><span class="sp-txt"><b>${t('dsOpen')}${n?` · ${n}`:''}</b><small>${t('dsOpenSub')}</small></span><span class="sp-go" aria-hidden="true">↗</span></button>`);}});
 // Touch: when the panel is redrawn under the finger (field left, end of an
 // analysis), the browser may drop the click; the tap still opens the window.
 {let tap=null;

@@ -32,8 +32,8 @@ const groupOpen={};
 document.addEventListener('toggle',e=>{if(e.target.matches?.('details.input-group'))groupOpen[e.target.dataset.group]=e.target.open;},true);
 let excelAvailable=true;
 const solver = new BrowserSolver((stage,info={})=>{
- if(stage==='retry'){const what=info.error?.stage||'';$('#status').textContent=`${t('retrying')} ${info.attempt}/${info.of}${what?' · '+what:''}`;window.QBSplash?.retry(info);return;}
- $('#status').textContent=`${t(result&&!jobId?'preloaded':'initializing')} · ${stage}${info.attempt>1?` · ${t('attempt')} ${info.attempt}/${info.of}`:''}`;window.QBSplash?.stage(stage,info);
+ if(stage==='retry'){const what=info.error?.stage||'';$('#status').textContent=`${t('retrying')} ${info.attempt}/${info.of}${what?' · '+what:''}`;return;}
+ $('#status').textContent=`${t(result&&!jobId?'preloaded':'initializing')} · ${stage}${info.attempt>1?` · ${t('attempt')} ${info.attempt}/${info.of}`:''}`;
 });
 // v0.9.8: one analysis at a time. Changes made while the engine is busy are
 // merged into a single follow-up analysis of the latest model (never a queue

@@ -354,8 +354,8 @@ def test_schema_15_migration_of_v0997_resistance():
         "unbraced_length": 6000,
         "omega2_auto": False,  # v1.05 (schema 19, default off)
         "end_panel": "free",  # v1.07 (schema 21): 10.10.5.1, Ft = 0 at the ends
-        "end_post_spacing": 0,  # v1.08 (schema 22), used by "post" only
-        "end_post_area": 0,
+        "u_moment": None,  # v1.09 (schema 23): U of Table 14.10
+        "u_shear": None,
     }
     assert data["model"]["live"]["evaluation"] == "design"
     assert data["model"]["live"]["road_class"] == "CD"
@@ -417,6 +417,18 @@ def test_old_project_without_new_fields_is_identical():
     assert not again.live.axle_per_span and not again.live.speed_control
     a, b = analyse(model), analyse(again)
     assert a["max"] == b["max"] and a["min"] == b["min"]
+
+
+def test_schema_22_double_bearing_stiffener_returns_to_s6():
+    # v1.08 checked the end post with the Eurocode; v1.09 follows S6 only.
+    project = create_project(Model(), "v1.08")
+    project["schema_version"] = 22
+    project["model"]["resistance"].update(
+        end_panel="post", end_post_spacing=250, end_post_area=4000
+    )
+    loaded = validate_project(json.dumps(project))["model"]["resistance"]
+    assert loaded["end_panel"] == "free"
+    assert "end_post_spacing" not in loaded and "end_post_area" not in loaded
 
 
 def test_schema_20_project_and_built_up_girder():

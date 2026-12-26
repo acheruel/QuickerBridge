@@ -145,7 +145,7 @@ function spSvg(s,data){
  }
  return `<svg viewBox="0 0 ${vw+48} ${vh}" class="sp-svg" role="img" aria-label="${t('spTitle')}"><defs><marker id="sp-arrow" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#5d7d8c"/></marker></defs>${g}</svg>`;
 }
-function sectionPropsChanged(path){if(spIndex!==null&&path.startsWith(`sections.${spIndex}.`)){if(path.endsWith('.gauge_mode'))renderSectionDialog();if(/\.composite\.y_/.test(path))spRenderResults();spRequest();}}
+function sectionPropsChanged(path){if(spIndex!==null&&path.startsWith(`sections.${spIndex}.`)){if(path.endsWith('.gauge_mode'))renderSectionDialog();if(/\.composite\.y_/.test(path))spRenderResults();spRequest();}qbEmit('section-props');}
 document.addEventListener('click',e=>{
  const open=e.target.closest('[data-section-props]');if(open){openSectionProps(Number(open.dataset.sectionProps));return;}
  if(e.target.closest('[data-sp-close]')){spApply(spIndex);$('#section-dialog')?.close();return;}
@@ -380,8 +380,7 @@ function stCtaInstall(){
 }
 function stCtaText(){const b=$('#stress-cta');if(b){b.textContent=`${t('stCta')} ↗`;b.title=t('stCtaTitle');}const l=$('.st-peek-toggle span');if(l)l.textContent=t('stPeekToggle');}
 stCtaInstall();
-const stTranslate=typeof translate==='function'?translate:null;
-if(stTranslate)translate=function(){const r=stTranslate.apply(this,arguments);stCtaText();return r;};
+qbOn('language',stCtaText);
 $('#charts')?.addEventListener('pointerleave',stPeekHide);
 // Prefetch the all-stations stresses when the pointer reaches the diagrams.
 $('#charts')?.addEventListener('pointerenter',()=>{if(display==='envelope')stAllLoad();});

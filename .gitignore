@@ -1,7 +1,18 @@
 .venv/
+node_modules/
 __pycache__/
 .pytest_cache/
 *.pyc
 *.log
 tmp/
 output/
+
+# Written by build_portable.py (published on Pages and in the GitHub releases)
+/QuickerBridge-v*.html
+/QuickerBridge.cmd
+/release/
+/dist/QuickerBridge-source.zip
+/dist/default-result.js
+/dist/examples.js
+/dist/solver-bundle.js
+/dist/version.js
