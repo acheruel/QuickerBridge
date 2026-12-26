@@ -20,7 +20,13 @@ function axleChoice(){
 }
 // Left panel: switch, the two choices and a link; the deck data live in the tab.
 function axleGroupMeta(){
- const d=axleSettings();if(!axleApplied())return t('offShort');
+ const d=axleSettings(),l=model?.live;
+ if(!axleApplied()){
+  // v1.05: the group also holds the manual axle factor (single or per span).
+  if(!l||l.source==='pedestrian')return t('offShort');
+  if(l.axle_per_span)return `${t('axlePerSpan')} ×${qbAxleFactors().map(f=>fmt(f,2)).join(' / ')}`;
+  return (l.axle_factor??1)===1?t('offShort'):`×${fmt(l.axle_factor,2)}`;
+ }
  return `✓ ${t(d.girder==='interior'?'interiorGirder':'exteriorGirder')} · ${t(d.state==='ULS'?'ulsState':'flsState')}`;
 }
 // v0.9.6: one place for the FT settings, the FT tab. The left panel only
@@ -148,7 +154,8 @@ Object.assign(words.fr,{axleGroup:'Facteur d’essieu FT',bridgeType:'Type de po
 Object.assign(words.en,{axleGroup:'Truck load fraction FT',bridgeType:'Bridge type',slabOnGirder:'Slab on girders',slabBridge:'Slab or voided slab (coming)',classCD:'C or D',axleWarn_cd_lanes:'Classes C and D: Table A5.3.3 stops at 3 lanes; the n = 3 row is used.',axleApply:'Apply FT (M, V, δ, R by zone)',axleReplaces:'Replaced by S6-25 FT by zone (whole live load)',axleDefsTitle:'Definition of the parameters',
  axleMethodBody:'FT comes from the ratio of the girder spacing to a truck load distribution width, corrected by the factors of Tables 5.3 (classes A and B) or A5.3.3 (classes C and D) and 5.4 to 5.7 of S6-25, then bounded below by a minimum value. Le follows Figure 5.1: the whole span for a simple span; 75% of an end span, 50% of an interior span and 20% of the sum of both spans over a pier (S6-25) for a continuous girder; with an integral abutment, 60% of the span, 15% of the span plus the abutment height at the abutment and 25% of the sum of the spans over the pier. A simple span splits the bridge into independent parts.',
  axleApplyBody:'When applied, FT applies to the whole live load of one lane (trucks and lane load, ML and VL), zone by zone: M and deflection by the moment FT of the zone, V and the support reaction by the shear FT of the zone holding the support (Me of a fixed support: moment FT). M− zones extend over 20% of each span on both sides of a pier (25% with integral abutments, 15% at an integral abutment). For an exterior girder, the dead-load shear and reactions are increased by the skew factor Fs. FT then replaces the entered axle factor.'});
-function axleDefinitions(){
+function axleDefinitions(){return axleDeckDefinitions(axleSlabDefinitions(axleGirderDefinitions()));}
+function axleGirderDefinitions(){
  const fr=lang==='fr';
  return fr?[
   ['FT','Fraction de charge de camion : part de l’effet d’une voie de circulation reprise par une poutre.'],
@@ -198,17 +205,14 @@ function axleDefinitions(){
 function axleSlab(){return ['slab','voided_slab'].includes(axleSettings().bridge_type);}
 Object.assign(words.fr,{slabSolid:'Dalle pleine',slabVoided:'Dalle évidée',slabWidthB:'Largeur de la dalle B (m)',equivalentWidthBe:'Largeur équivalente Be (m)',voidSpacingS:'Espacement des évidements S (m)',portionType:'Portion',perMetre:'par mètre de largeur',axleMoment:'Moment',axleWarn_slab_width:'B est inférieure à Wc : vérifiez la largeur de la dalle.',axleWarn_equivalent_width:'Be dépasse B : Be ne peut que réduire B (bords amincis, art. 5.5.2).',axleSlabNote:'Dalle : FT = B / (Be DT (1 + μλ)) par mètre de largeur (art. 5.6.4.2), tableaux 5.1 et 5.2 (A, B) ou A5.3.1 et A5.3.2 (C, D), identiques pour les portions intérieure et extérieure. Les effets appliqués sont par mètre de largeur : saisissez les charges permanentes par mètre. Fs des dalles (1 + sin(2ψ − 10°), ou 1 + 0,5 sin(…) en continu, ≥ 1) majore le cisaillement de la portion extérieure : surcharge et charges permanentes. Évidements espacés de moins de 2,0 m : DT de cisaillement × (S/2,0)^0,25. Cisaillement ÉLF/ÉLUT2, dalle pleine, n ≥ 2 : 3,20 + 0,10 Le retenu pour toutes les classes.'});
 Object.assign(words.en,{slabSolid:'Solid slab',slabVoided:'Voided slab',slabWidthB:'Slab width B (m)',equivalentWidthBe:'Equivalent width Be (m)',voidSpacingS:'Void spacing S (m)',portionType:'Portion',perMetre:'per metre of width',axleMoment:'Moment',axleWarn_slab_width:'B is less than Wc: check the slab width.',axleWarn_equivalent_width:'Be exceeds B: Be can only reduce B (tapered edges, cl. 5.5.2).',axleSlabNote:'Slab: FT = B / (Be DT (1 + μλ)) per metre of width (cl. 5.6.4.2), Tables 5.1 and 5.2 (A, B) or A5.3.1 and A5.3.2 (C, D), the same for the interior and exterior portions. Applied effects are per metre of width: enter the dead loads per metre. The slab Fs (1 + sin(2ψ − 10°), or 1 + 0.5 sin(…) when continuous, ≥ 1) increases the exterior-portion shear: live and dead loads. Web lines closer than 2.0 m: shear DT × (S/2.0)^0.25. FLS/SLS2 shear, solid slab, n ≥ 2: 3.20 + 0.10 Le used for all classes.'});
-(function(){
- const base=axleDefinitions;
- axleDefinitions=function(){
-  const list=base(),fr=lang==='fr';
-  if(!axleSlab())return list;
-  return [...list.filter(([k])=>!['N','S','Sc','B','DVE','γc','γe'].includes(k)),
-   ['B',fr?'Largeur réelle de la dalle.':'Actual slab width.'],
-   ['Be',fr?'Largeur équivalente d’une dalle à bords amincis : largeur d’une dalle pleine de même aire (art. 5.5.2); égale à B si les bords ne sont pas amincis.':'Equivalent width of a slab with tapered edges: width of a full-depth slab of the same area (cl. 5.5.2); equal to B when the edges are not tapered.'],
-   ...(axleSettings().bridge_type==='voided_slab'?[['S',fr?'Espacement entre les axes des évidements.':'Centre-to-centre spacing of the voids.']]:[])];
- };
-})();
+function axleSlabDefinitions(list){
+ const fr=lang==='fr';
+ if(!axleSlab())return list;
+ return [...list.filter(([k])=>!['N','S','Sc','B','DVE','γc','γe'].includes(k)),
+  ['B',fr?'Largeur réelle de la dalle.':'Actual slab width.'],
+  ['Be',fr?'Largeur équivalente d’une dalle à bords amincis : largeur d’une dalle pleine de même aire (art. 5.5.2); égale à B si les bords ne sont pas amincis.':'Equivalent width of a slab with tapered edges: width of a full-depth slab of the same area (cl. 5.5.2); equal to B when the edges are not tapered.'],
+  ...(axleSettings().bridge_type==='voided_slab'?[['S',fr?'Espacement entre les axes des évidements.':'Centre-to-centre spacing of the voids.']]:[])];
+}
 Object.assign(words.fr,{axleSlabShearInt:'FT portion int.',axleSlabShearExt:'FT portion ext. × Fs'});
 Object.assign(words.en,{axleSlabShearInt:'FT interior portion',axleSlabShearExt:'FT exterior portion × Fs'});
 Object.assign(words.fr,{axleOffHint:'Aucun facteur d’essieu par défaut : cochez « Calculer la fraction de charge de camion », puis « Appliquer ».'});
@@ -231,6 +235,8 @@ function axleOpenWindow(){
  if(!model)return;let dlg=$('#axle-dialog');
  if(!dlg){dlg=document.createElement('dialog');dlg.id='axle-dialog';dlg.className='section-dialog axle-dialog';dlg.innerHTML='<div class="sp-head"></div><div id="axle-body"></div>';document.body.appendChild(dlg);dlg.addEventListener('close',()=>{if(!axleApplied())axleData=null;});}
  axleDialogHead();qbFloat(dlg);renderAxleView();axleChanged();
+ // Docked on the right: the model panel (and its switch) stays in view.
+ dlg.style.left=`${Math.max(8,innerWidth-Math.min(dlg.offsetWidth,innerWidth-16)-16)}px`;
 }
 document.addEventListener('click',e=>{
  if(e.target.closest('#axle-open')){axleOpenWindow();return;}
@@ -241,10 +247,8 @@ document.addEventListener('change',e=>{
  if(e.target.id!=='ft-apply'||!model)return;const d=axleSettings();d.enabled=d.apply=e.target.checked;
  renderInputs();changed();if(axleDialogOpen())renderAxleResults();
 });
-{const tr=translate;translate=function(){const r=tr.apply(this,arguments);axleDialogHead();if(axleDialogOpen())renderAxleView();return r;};}
+qbOn('language',()=>{axleDialogHead();if(axleDialogOpen())renderAxleView();});
 
-// FT window: docked on the right so the model panel (and its switch) stays in view.
-{const ow=axleOpenWindow;axleOpenWindow=function(){ow.apply(this,arguments);const dl=$('#axle-dialog');if(!dl)return;const w=Math.min(dl.offsetWidth,innerWidth-16);dl.style.left=`${Math.max(8,innerWidth-w-16)}px`;};}
 
 // v0.9.96 (feedback 0.9.95): exterior-girder shear FT before and after Fs,
 // and Le as a general expression then its numeric application.
@@ -273,17 +277,14 @@ Object.assign(words.en,{deck_steel_grid:'Steel grid deck on steel girders',deck_
  axleDeckNote:'Steel grid, aluminum or wood deck on steel girders (cl. 5.6.7; classes C and D: A5.3.4): FT = S / (DT γc (1 + μλ)), DT and λ from Tables 5.8 to 5.12 (A5.3.4 and A5.3.5 for C and D), γc = 1 except aluminum (Tables 5.10 and 5.11), no γe. Grid: the “thinner than 100 mm” row applies below 100 mm. Laminated wood: linear interpolation between 140 and 290 mm. Non-skewed bridges only (Fs = 1.0). Exterior-girder shear: simple statics, the deck acting as a simple beam between the exterior girder and the first interior girder (overhang included); one truck, two wheel lines 1.8 m apart, outer wheel at the entered distance from the curb; never less than the interior-girder shear.',
  axleWarn_wood_thickness:'Laminated wood: thickness outside 140–290 mm; the Table 5.12 limit is used.',axleWarn_alu_range:'Aluminum: Table 5.10 stops at Le = 30 m and S = 3 m; γc uses these limits.'});
 // Definitions of a deck: the lever-rule terms replace DVE, γe, ψ and Fs.
-(function(){
- const base=axleDefinitions;
- axleDefinitions=function(){
-  const list=base(),fr=lang==='fr';
-  if(!axleDeck())return list;
-  return [...list.filter(([k])=>!['DVE','γe','ψ','Fs'].includes(k)),
-   [fr?'Épaisseur':'Thickness',fr?'Épaisseur du tablier : seuil de 100 mm pour la grille d’acier, interpolation entre 140 et 290 mm pour le bois lamellé.':'Deck thickness: 100 mm threshold for steel grids, interpolation between 140 and 290 mm for laminated wood.'],
-   [fr?'Roue–chasse-roue':'Wheel to curb',fr?'Distance entre la face du chasse-roue (ou de la glissière) et la ligne de roues extérieure du camion de la règle du levier.':'Distance from the curb (or barrier) face to the outer wheel line of the lever-rule truck.'],
-   [fr?'R levier':'Lever R',fr?'Part d’un camion reprise par la poutre extérieure par la statique (règle du levier).':'Share of one truck carried by the exterior girder by statics (lever rule).']];
- };
-})();
+function axleDeckDefinitions(list){
+ const fr=lang==='fr';
+ if(!axleDeck())return list;
+ return [...list.filter(([k])=>!['DVE','γe','ψ','Fs'].includes(k)),
+  [fr?'Épaisseur':'Thickness',fr?'Épaisseur du tablier : seuil de 100 mm pour la grille d’acier, interpolation entre 140 et 290 mm pour le bois lamellé.':'Deck thickness: 100 mm threshold for steel grids, interpolation between 140 and 290 mm for laminated wood.'],
+  [fr?'Roue–chasse-roue':'Wheel to curb',fr?'Distance entre la face du chasse-roue (ou de la glissière) et la ligne de roues extérieure du camion de la règle du levier.':'Distance from the curb (or barrier) face to the outer wheel line of the lever-rule truck.'],
+  [fr?'R levier':'Lever R',fr?'Part d’un camion reprise par la poutre extérieure par la statique (règle du levier).':'Share of one truck carried by the exterior girder by statics (lever rule).']];
+}
 
 // ---- v1.03: the summary table shows FT V without the skew factor ----
 Object.assign(words.fr,{axleFsNote:'FT V est affiché sans le coefficient de biais. Le calcul applique FT V × Fs au cisaillement de la poutre (ou portion) extérieure.'});
@@ -331,9 +332,7 @@ Object.assign(words.en,{leMethod:'Fixed ends (Le)',leIntegral:'Integral (5.1 d)'
  leManualTitle:'Adjust Le by hand',leManual:'manual',leFigure:'Figure',leManualReset:'Back to the Le of the figures',
  leManualHelp:'An empty cell takes the Le of the figure. A value replaces Le for that span (M+) or support (M−); the 3 m and 60 m limits (cl. 5.6.4.6) still apply and the zone extents do not change.'});
 // v1.04: a project opened while the FT window is open redraws its inputs.
-{const ap=applyProject;applyProject=function(){const r=ap.apply(this,arguments);axleLeKeys='';if(axleDialogOpen())renderAxleView();return r;};}
-// v1.05: the group also holds the manual axle factor (single or per span).
-{const gm=axleGroupMeta;axleGroupMeta=function(){if(axleApplied()||model?.live?.source==='pedestrian')return gm.apply(this,arguments);const l=model.live;if(l.axle_per_span)return `${t('axlePerSpan')} ×${qbAxleFactors().map(f=>fmt(f,2)).join(' / ')}`;return (l.axle_factor??1)!==1?`×${fmt(l.axle_factor,2)}`:gm.apply(this,arguments);};}
+qbOn('project-opened',()=>{axleLeKeys='';if(axleDialogOpen())renderAxleView();});
 document.addEventListener('input',e=>{const path=e.target.dataset?.path;if(!model||!path||!path.startsWith('live.axle_factor'))return;setTimeout(()=>{const m=document.querySelector('details[data-group="loads-ft"] .group-meta');if(m)m.innerHTML=axleGroupMeta();});});
 Object.assign(words.fr,{axleGroup:'Facteur d’essieu'});
 Object.assign(words.en,{axleGroup:'Axle factor'});

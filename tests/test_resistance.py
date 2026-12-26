@@ -803,30 +803,6 @@ def test_end_panels_have_no_tension_field_when_free():
         assert vr == pytest.approx(v["Vr_no_tension"] if near else v["Vr"])
 
 
-def test_double_bearing_stiffener_anchors_the_end_panel():
-    # EN 1993-1-5, 9.3.1: e > 0.1 h and 4 h w² / e for each pair of stiffeners.
-    section = riveted()
-    v = resistance(section, Resistance(stiffener_spacing=1500))["shear"]
-    h, w = v["h"], v["w"]
-    need = 4 * h * w**2 / (0.12 * h)
-
-    def end(e, area):
-        settings = Resistance(
-            stiffener_spacing=1500,
-            end_panel="post",
-            end_post_spacing=e,
-            end_post_area=area,
-        )
-        return section_resistance(section, "steel", settings, end_panel=True)["shear"]
-
-    good = end(0.12 * h, 1.01 * need)
-    assert good["end_post"]["rigid"] and good["Vr"] == pytest.approx(v["Vr"])
-    for e, area in ((0.12 * h, 0.99 * need), (0.09 * h, 100 * need), (0, 0)):
-        weak = end(e, area)
-        assert not weak["end_post"]["rigid"] and not weak["tension"]
-        assert weak["Vr"] == pytest.approx(v["Vr_no_tension"])
-
-
 def test_no_negative_resistance_for_simple_spans():
     m = Model(spans=[Span(length=30)], supports=["pin", "roller"])
     m = Model.model_validate(m.model_dump())

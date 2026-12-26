@@ -1,5 +1,29 @@
 # QuickerBridge — version history
 
+## What's new in 1.09
+
+- **Evaluation window: factor F along the bridge.** From the Resistance tab, the live load
+  capacity factor of CSA S6, 14.15.2.1, F = (U Mr − D)/L, in moment, in shear and for both
+  combined (10.10.5.2 by iteration, 14.15.4), with the F = 1 line, the lowest value and the
+  terms of F at the chosen station. Where Mr depends on the moment (Frd, 10.10.4.4), F is
+  solved with Mr at that same moment.
+- **Factor U of Table 14.10** chosen from the failure mode of each station: plastic or
+  yield moment, inelastic or elastic lateral torsional buckling, composite section, stocky
+  web or tension field. A slender web is not in the table: U = 1.00 (14.14.2). U can be
+  imposed, separately for moment and shear.
+- **S6 only for the end panels.** The Eurocode check of the double bearing stiffener (1.08)
+  is removed. The choice is "not anchored" (Ft = 0, default) or "anchored", by engineering
+  judgement. A 1.08 project that used the check opens with Ft = 0.
+- **Faster recalculation.** The raw live-load envelope stays in memory: a change of load
+  factor, axle factor, FT or permanent load no longer moves the vehicle again (seven spans:
+  about 1 s before, 0.01 s now in native Python). Changing the dynamic allowance still does.
+- **No start-up animation.** The page shows the results of the default bridge at once.
+- **Licence:** GPL-3.0-or-later for QuickerBridge; PyCBA stays AGPL-3.0-or-later.
+- Behind the scenes: one definition per JavaScript function, long Python functions split,
+  a test of the page in a real browser, the site published only when every test passes, and
+  generated files moved from git to the GitHub releases. Same results as 1.08.
+- Project schema 23 (`resistance.u_moment`, `resistance.u_shear`).
+
 ## What's new in 1.08
 
 - **Axle factor: a correction that changes results.** The manual axle factor (single or per

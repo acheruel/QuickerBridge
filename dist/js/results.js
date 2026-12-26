@@ -14,16 +14,21 @@ async function calculate(token) {
   const key=String(token),data=await solver.request('analyse',{model:clone(model),job:key});
   lastElapsed=(performance.now()-started)/1000;
   if(token!==revision)return;
-  window.QBSplash?.done();result=data;jobId=key;snap=null;influenceData=null;traverseData=null;display='envelope';$('#error').classList.add('hidden');
+  result=data;jobId=key;snap=null;influenceData=null;traverseData=null;display='envelope';$('#error').classList.add('hidden');
   if(typeof stIndex!=='undefined'&&stIndex!==null&&typeof stRequest==='function'){stIndex=Math.min(stIndex,result.x.length-1);stRequest();}
   $('#status').textContent=t('ready');
   $('#status').classList.remove('busy');$('#charts').classList.remove('stale');$('#excel').disabled=false;
   renderResults();renderBeam();refreshAutoM();
- }catch(e){if(token===revision){window.QBSplash?.done();console.error(e);const known=['thermal.needs_slab','model.nebt_nonprismatic','composite.bars','geometry.angles','model.split_end','joint.position','joint.unstable'].find(k=>String(e).includes(k));invalidate(known?t(known):t('invalid'))}}
+ }catch(e){if(token===revision){console.error(e);const known=['thermal.needs_slab','model.nebt_nonprismatic','composite.bars','geometry.angles','model.split_end','joint.position','joint.unstable'].find(k=>String(e).includes(k));invalidate(known?t(known):t('invalid'))}}
  finally{calcBusy=false;if(calcPending){calcPending=false;calculate(revision);}}
 }
 function caseText(c) {
  if(!c)return '';
+ if(c.case==='pedestrian'){
+  const w=c.intensity*c.width*(model.live.factor??1);
+  return `${t('pedCase')} · ${c.spans.length>1?t('spansWord'):t('spanWord').toLowerCase()} ${c.spans.join(', ')} · s = ${fmt(c.loaded_length,2)} m · p = ${fmt(c.intensity,2)} kPa · w = ${fmt(w,2)} kN/m · ${t('loadFactor')} ×${fmt(model.live.factor??1,2)}`;
+ }
+ if(c.case==='truck'&&pedestrianOn())return `${t('maintenance')} · ${t('axles')} ${c.axles.join('–')} · ${t('noDynamic')} · ${t('loadFactor')} ×${fmt(model.live.factor??1,2)} · x₁ = ${fmt(c.position,1)} m · ${c.direction==='forward'?t('forward'):t('backward')}`;
  const name=c.case==='hl93_two_trucks'?t('twoTruckCase'):c.case==='lane'?t('lane'):c.case==='unloaded'?t('unloaded'):t('truck');
  const canadianLane=c.case==='lane'&&canadianLaneVehicle(),codeFactor=canadianLane?`${t('fraction')} ×${fmt(c.fraction??(model.live.vehicle==='CL625'||qbEvalOn()?.8:model.live.lane_fraction),2)}`:['Cooper','Maintenance'].includes(model.live.vehicle)?t('noDynamic'):`${t('dynamicFactor')} ×${fmt(c.factor,qbSpeedOn()?3:2)}`;
  return `${name} · ${t('axles')} ${c.axles.length?c.axles.join('–'):'—'} · ${codeFactor} · ${t('loadFactor')} ×${fmt(model.live.factor??1,2)} · ${qbAxleCaseText()}${c.rear_spacing!==undefined?` · s₃ = ${fmt(c.rear_spacing,2)} m`:''}${c.second_position!==undefined?` · x₂ = ${fmt(c.second_position)} m · ≥ ${fmt(c.gap,2)} m`:''} · x₁ = ${fmt(c.position,1)} m · ${c.direction==='forward'?t('forward'):t('backward')}`;
@@ -39,6 +44,23 @@ function showView(name) {
  if(name==='axle'&&typeof renderAxleView==='function'){if(previous!=='axle'||!$('#axle-results'))renderAxleView();else renderAxleResults();}
 }
 function renderResults() {
+ drawResults();ftPerGirderFlag();governingEffect();qbGovTip();qbEmit('results');
+}
+// FT applied: the headline values are per girder, said once in the warning line.
+function ftPerGirderFlag() {
+ const line=$('p.warning');if(!line)return;
+ $$('.metrics-flag').forEach(f=>f.remove());
+ if(!result?.ft||model.load_mode==='dead'||result.kind==='thermal')return;
+ const flag=document.createElement('span');flag.className='metrics-flag';flag.textContent=t('ftPerGirder');line.append(flag);
+}
+// The governing banner says which extreme it explains.
+let lastCase=null;
+function governingEffect() {
+ const banner=$('#governing span');if(!banner||!lastCase||!(snap&&display==='snapshot')||!result)return;
+ const nx=result.x.length,{index,sense}=lastCase,name=index<nx?'V':index<2*nx?'M':index<3*nx?'δ':null;if(!name)return;
+ const b=document.createElement('b');b.className='gov-effect';b.textContent=`${name} ${sense} ${t('govAt')} x = ${fmt(result.x[index%nx])} m · `;banner.prepend(b);
+}
+function drawResults() {
  if(!result){$('#charts').innerHTML=`<p class="help">${t('noResults')}</p>`;return;}
  const thermal=result.kind==='thermal';
  const ext=result.extrema;const shear=ext.filter(e=>e.response==='V').reduce((a,b)=>Math.abs(a.value)>Math.abs(b.value)?a:b);const defl=ext.filter(e=>e.response==='D').reduce((a,b)=>Math.abs(a.value)>Math.abs(b.value)?a:b);
@@ -53,7 +75,6 @@ function renderResults() {
  if(!thermal)syncPositionControls(snap?.record.position);
  $('#legend').classList.add('hidden');$$('[data-display="snapshot"]').forEach(b=>b.classList.toggle('hidden',model.load_mode==='dead'));
  $$('[data-display="delta"]').forEach(b=>b.classList.toggle('hidden',thermal||!['live','both'].includes(model.load_mode)));
- 
  if(snap&&display==='snapshot'){$('#governing').innerHTML=`<span>${playTimer?t('animating')+' · ':''}${caseText(snap.record)}</span><button id="restore" class="text-button">${t('restore')}</button>`;$('#governing').classList.remove('hidden')}
  else if(display==='influence'&&influenceData&&!thermal){$('#governing').innerHTML=`<span>${influenceSummary()}</span><button id="restore" class="text-button">${t('restore')}</button>`;$('#governing').classList.remove('hidden')}
  else $('#governing').classList.add('hidden');
@@ -65,6 +86,10 @@ function renderTable() {
  const thermal=result.kind==='thermal',dead=!thermal&&model.load_mode==='dead',single=thermal||dead;
  const headers=single?'<th>V</th><th>M</th><th>δ</th><th>R</th>':'<th>V min</th><th>V max</th><th>M min</th><th>M max</th><th>δ min</th><th>δ max</th><th>R min</th><th>R max</th>';
  $('#table-view').innerHTML=`<p class="help">${t(thermal?'thermalCase':dead?'deadOnly':'envelope')} · V: kN · M: kN·m · δ: mm · R: kN</p><label class="table-options">${t('subdivisions')} <input id="subdivisions" type="number" min="2" max="100" step="1" data-path="subdivisions" value="${model.subdivisions}"></label><div class="table-scroll"><table><thead><tr><th>${t('span')}</th><th>x (m)</th><th>${t('side')}</th>${headers}</tr></thead><tbody>${result.table.map(row=>{const sp=result.reactions.find(r=>r.split&&Math.abs(r.x-row.x)<1e-8);let r=sp?null:result.reactions.find(r=>Math.abs(r.x-row.x)<1e-8&&!seen.has(r.support));if(r)seen.add(r.support);if(sp){const o=splitReactionItems(sp,0,thermal,false,false).find(o=>o.side===row.side);if(o)r={value:o.hi,min:o.lo,max:o.hi};}const cells=thermal?['V','M','D'].map(k=>`<td>${fmt(row[k])}</td>`).join('')+`<td>${r?fmt(r.value):'—'}</td>`:dead?['V_max','M_max','D_max'].map(k=>`<td>${fmt(row[k])}</td>`).join('')+`<td>${r?fmt(r.max):'—'}</td>`:['V_min','V_max','M_min','M_max','D_min','D_max'].map(k=>`<td>${fmt(row[k])}</td>`).join('')+`<td>${r?fmt(r.min):'—'}</td><td>${r?fmt(r.max):'—'}</td>`;return `<tr class="${row.station===0||row.station===model.subdivisions?'support-station':''}"><td>${row.span} · ${row.station}</td><td>${fmt(row.x)}</td><td>${t(row.side)}</td>${cells}</tr>`}).join('')}</tbody></table></div><div class="table-footnote">${t('subdivisionHelp')}</div>`;
+ // Column headers and a caption naming the case, for screen readers.
+ const table=$('#table-view table'),caption=document.createElement('caption');
+ table.querySelectorAll('thead th').forEach(th=>th.setAttribute('scope','col'));
+ caption.className='sr-only';caption.textContent=$('#table-view .help')?.textContent||'';table.prepend(caption);
 }
 function renderMethod() {
  const thermal=result?.kind==='thermal',sections=thermal?[['methodTitle','methodBody'],['thermalNotes','thermalBody'],['sectionNotes','sectionBody'],['unitsTitle','unitsBody']]:[['methodTitle','methodBody'],['sectionNotes','sectionBody'],['selfWeightNotes','selfWeightBody'],...(model?.supports?.includes('split')?[['splitNotes','splitBody']]:[]),...(model?.load_mode==='dead'?[]:[['loadNotes','loadBodyCurrent']]),['methodScope','scopeBodyCurrent'],['precisionTitle','precisionBody'],['unitsTitle','unitsBody']];
@@ -85,13 +110,12 @@ async function init() {
    result=pre.result;jobId=null;snap=null;display='envelope';
    translate();$('#charts').classList.remove('stale');$('#excel').disabled=true;
    $('#status').textContent=t('preloaded');$('#status').classList.add('busy');
-   window.QBSplash?.done();
    await solver.ready;engineReady=true;
    if(revision===0){$('#status').textContent=t('solving');calculate(revision);}
    return;
   }
-  await solver.ready;engineReady=true;window.QBSplash?.stage('engine');defaultModel=await solver.request('defaults');model=clone(defaultModel);if(lang==='fr')model.dead[0].name=t('permanentName');projectName=t('untitled');savedModel=modelText();savedProjectName=projectName;translate();changed();}
- catch(e){console.error(e);window.QBSplash?.fail(e,bootErrorHtml(e));$('#error').innerHTML=bootErrorHtml(e);$('#error').classList.remove('hidden');$('#status').textContent=t('failed')}
+  await solver.ready;engineReady=true;defaultModel=await solver.request('defaults');model=clone(defaultModel);if(lang==='fr')model.dead[0].name=t('permanentName');projectName=t('untitled');savedModel=modelText();savedProjectName=projectName;translate();changed();}
+ catch(e){console.error(e);$('#error').innerHTML=bootErrorHtml(e);$('#error').classList.remove('hidden');$('#status').textContent=t('failed')}
 }
 function registerAnalysisTools() {
  const context=document.modelContext;if(!context?.registerTool)return;

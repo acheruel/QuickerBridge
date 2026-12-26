@@ -34,6 +34,7 @@ STYLES = (
     "css/refinements.css",
     "vendor/katex/katex.css",
     "css/resistance.css",
+    "css/evaluation.css",
     "css/layout.css",
     "css/designer.css",
 )
@@ -57,6 +58,7 @@ MODULES = (
     "sections.js",
     "vendor/katex/katex.min.js",
     "resistance.js",
+    "evaluation.js",
     "designer-geometry.js",
     "designer.js",
 )
@@ -85,7 +87,10 @@ def zip_bytes(entries) -> bytes:
 
 
 def python_sources():
-    entries = [(ROOT / "vendor/pycba/LICENSE", "pycba-LICENSE.txt")]
+    entries = [
+        (ROOT / "LICENSE", "LICENSE.txt"),
+        (ROOT / "vendor/pycba/LICENSE", "pycba-LICENSE.txt"),
+    ]
     for folder, prefix in (
         (ROOT / "quickerbridge", "quickerbridge"),
         (ROOT / "vendor/pycba/src/pycba", "pycba"),
@@ -101,6 +106,7 @@ def source_entries():
     entries = []
     root_files = (
         ".gitignore",
+        "LICENSE",
         "README.md",
         "CHANGELOG.md",
         "README_DEVELOPER.md",
@@ -120,6 +126,7 @@ def source_entries():
     for pattern in (
         "quickerbridge/*.py",
         "tests/*.py",
+        "tests/browser/*.cjs",
         "tests/bridgesketch/*.quickerbridge.json",  # v1.02: files of BridgeSketch 3D
         "tests/section_designer/*.json",  # v1.06: sectionproperties values
         "examples/*.quickerbridge.json",
@@ -304,6 +311,7 @@ def build_release() -> None:
     portable_entries = [
         (ROOT / PORTABLE_NAME, PORTABLE_NAME),
         (ROOT / "QuickerBridge.cmd", "QuickerBridge.cmd"),
+        (ROOT / "LICENSE", "LICENSE"),
         (ROOT / "README.md", "README.md"),
         (ROOT / "CHANGELOG.md", "CHANGELOG.md"),
         (ROOT / "README_DEVELOPER.md", "README_DEVELOPER.md"),

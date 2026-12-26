@@ -11,9 +11,10 @@ adds the CL-750-QC vehicle getter and its regression test, accelerates
 non-prismatic fixed-end-force integration in beam.py, and corrects the end
 shears of pinned–pinned members (element type 4) under asymmetric loads in
 load.py and beam.py (v0.8.6, used by isostatic spans). See the three
-pycba-*.patch files for these changes. No separate license is
-asserted here for QuickerBridge; review the combined distribution obligations
-before public release.
+pycba-*.patch files for these changes. The code of QuickerBridge
+itself is under the GPL-3.0-or-later (`LICENSE`). Section 13 of the GPL allows the
+combination with PyCBA, which stays under the AGPL-3.0-or-later: the site therefore
+offers its complete source, `QuickerBridge-source.zip` and this repository.
 
 ## sectionproperties
 

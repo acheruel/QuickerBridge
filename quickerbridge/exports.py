@@ -197,63 +197,17 @@ def distribution_sheet(wb, model, language):
                 r["FT_Fs"],
             ]
         )
-    d = data["derived"]
-    inputs = data["inputs"]
     sheet.append([])
-    if "Be" in d:  # slab or voided slab: effects per metre of width
-        items = [
-            ("Type", inputs["bridge_type"]),
-            ("B (m)", d["B"]),
-            ("Be (m)", d["Be"]),
-        ]
-        if inputs["bridge_type"] == "voided_slab":
-            items.append(("S (m)", inputs["spacing"]))
-        items.append(
-            ("Unité / Unit", "par mètre de largeur" if fr else "per metre of width")
-        )
-    else:
-        items = [
-            ("N", inputs["girders"]),
-            ("S (m)", inputs["spacing"]),
-            ("Sc (m)", inputs["overhang"]),
-            ("B (m)", d["B"]),
-        ]
-        if "DVE" in d:
-            items.append(("DVE (m)", d["DVE"]))
+    for label, value in distribution_inputs(data, names, fr):
+        sheet.append([label, value])
+
+
+def distribution_inputs(data, names, fr):
+    """(label, value) of every parameter of the simplified method."""
+    d, inputs = data["derived"], data["inputs"]
+    items = _deck_geometry(d, inputs, fr)
     if "deck" in d:  # v1.01: grid, aluminum or wood deck on steel girders
-        decks = {
-            "steel_grid": "grille d’acier" if fr else "steel grid",
-            "aluminum": "aluminium" if fr else "aluminum",
-            "wood_laminated": "bois lamellé transversal"
-            if fr
-            else "transversely laminated wood",
-            "wood_plank": "bois en madriers" if fr else "wood plank",
-        }
-        items += [
-            ("Tablier / Deck", decks[d["deck"]]),
-            ("Tableaux S6 / S6 tables", d["table"]),
-        ]
-        if d["deck"] in ("steel_grid", "wood_laminated"):
-            items.append(
-                (
-                    "Épaisseur du tablier (mm)" if fr else "Deck thickness (mm)",
-                    d["thickness"],
-                )
-            )
-        items += [
-            (
-                "Distance roue–bord (m)" if fr else "Wheel–curb distance (m)",
-                inputs["wheel_edge"],
-            ),
-            (
-                "Roues levier (m du bord)" if fr else "Lever wheels (m from edge)",
-                " / ".join(f"{x:.3f}" for x in d["wheels"]),
-            ),
-            (
-                "V poutre ext. : levier R" if fr else "Exterior V: lever R",
-                d["lever"],
-            ),
-        ]
+        items += _deck_type(d, inputs, fr)
     items += [
         ("Wc (m)", inputs["carriageway"]),
         ("ψ (°)", inputs["skew"]),
@@ -284,6 +238,74 @@ def distribution_sheet(wb, model, language):
             "C5.7" if inputs.get("le_method") == "frame" else "5.1 d)",
         ),
     ]
+    return items + _effective_lengths(d, data.get("zones", []), fr)
+
+
+def _deck_geometry(d, inputs, fr):
+    if "Be" in d:  # slab or voided slab: effects per metre of width
+        items = [
+            ("Type", inputs["bridge_type"]),
+            ("B (m)", d["B"]),
+            ("Be (m)", d["Be"]),
+        ]
+        if inputs["bridge_type"] == "voided_slab":
+            items.append(("S (m)", inputs["spacing"]))
+        items.append(
+            ("Unité / Unit", "par mètre de largeur" if fr else "per metre of width")
+        )
+    else:
+        items = [
+            ("N", inputs["girders"]),
+            ("S (m)", inputs["spacing"]),
+            ("Sc (m)", inputs["overhang"]),
+            ("B (m)", d["B"]),
+        ]
+        if "DVE" in d:
+            items.append(("DVE (m)", d["DVE"]))
+    return items
+
+
+def _deck_type(d, inputs, fr):
+    items = []
+    decks = {
+        "steel_grid": "grille d’acier" if fr else "steel grid",
+        "aluminum": "aluminium" if fr else "aluminum",
+        "wood_laminated": "bois lamellé transversal"
+        if fr
+        else "transversely laminated wood",
+        "wood_plank": "bois en madriers" if fr else "wood plank",
+    }
+    items += [
+        ("Tablier / Deck", decks[d["deck"]]),
+        ("Tableaux S6 / S6 tables", d["table"]),
+    ]
+    if d["deck"] in ("steel_grid", "wood_laminated"):
+        items.append(
+            (
+                "Épaisseur du tablier (mm)" if fr else "Deck thickness (mm)",
+                d["thickness"],
+            )
+        )
+    items += [
+        (
+            "Distance roue–bord (m)" if fr else "Wheel–curb distance (m)",
+            inputs["wheel_edge"],
+        ),
+        (
+            "Roues levier (m du bord)" if fr else "Lever wheels (m from edge)",
+            " / ".join(f"{x:.3f}" for x in d["wheels"]),
+        ),
+        (
+            "V poutre ext. : levier R" if fr else "Exterior V: lever R",
+            d["lever"],
+        ),
+    ]
+    return items
+
+
+def _effective_lengths(d, zones, fr):
+    """L and Fs of the spans, Le of the zones, FT by zone."""
+    items = []
     for s in d["spans"]:
         items.append((f"{'Travée' if fr else 'Span'} {s['span']} · L (m)", s["L"]))
         items.append((f"{'Travée' if fr else 'Span'} {s['span']} · Fs", s["Fs"]))
@@ -301,7 +323,7 @@ def distribution_sheet(wb, model, language):
                 z["Le"],
             )
         )
-    for zone in data.get("zones", []):
+    for zone in zones:
         if isinstance(zone, dict) and {"FT_M", "FT_V"} <= set(zone):
             where = zone.get("where", "")
             items.append(
@@ -310,8 +332,7 @@ def distribution_sheet(wb, model, language):
                     f"{zone['FT_M']:.4f} / {zone['FT_V']:.4f}",
                 )
             )
-    for label, value in items:
-        sheet.append([label, value])
+    return items
 
 
 # v1.05: calculation sheets, one per effect. Each envelope value is split into
@@ -586,17 +607,33 @@ def excel_bytes(result, language="en", model=None, info=None):
     from .models import Model
 
     model = model or Model.model_validate(result["model"])
-    thermal = result.get("kind") == "thermal"
     single = single_case(result)
     wb = Workbook()
-    ws = wb.active
-    ws.title = "Stations"
-    ws.append((THERMAL_HEADERS if single else HEADERS)[language])
+    stations = wb.active
+    stations.title = "Stations"
+    stations.append((THERMAL_HEADERS if single else HEADERS)[language])
     for row in (thermal_rows if single else rows)(result, language):
-        ws.append(row)
+        stations.append(row)
     calc = {}
     if not single:
         decomposed, calc = calculation_sheets(wb, result, language)
+    reaction_sheet(wb, result, language, single)
+    if not single:
+        calc["R"] = reaction_calculation_sheet(wb, result, language, decomposed)
+        governing_sheet(wb, result, language)
+        range_columns(stations, result)
+    if model.distribution.enabled:
+        distribution_sheet(wb, model, language)
+    meta = model_sheet(wb, result, language, model, info or {}, single)
+    for index, sheet in enumerate(wb):
+        format_sheet(sheet, index, stations, calc, meta)
+    format_model_sheet(meta)
+    buffer = BytesIO()
+    wb.save(buffer)
+    return buffer.getvalue()
+
+
+def reaction_sheet(wb, result, language, single):
     rx = wb.create_sheet("Réactions" if language == "fr" else "Reactions")
     rx.append(
         [
@@ -655,185 +692,203 @@ def excel_bytes(result, language="en", model=None, info=None):
                 if fixed:
                     extra += [""] * (1 if single else 2) + ["split"]
                 rx.append([f"{r['support']} {name}", r["x"], *extra])
-    if not single:
-        calc["R"] = reaction_calculation_sheet(wb, result, language, decomposed)
-        cases = wb.create_sheet(
-            "Cas déterminants" if language == "fr" else "Governing cases"
-        )
-        cases.append(
-            [
-                "x (m)",
-                "Side / Côté",
-                "Effect / Effet",
-                "Min/Max",
-                "Value / Valeur",
-                "Case / Cas",
-                "Axles / Essieux",
-                "DLA factor / Facteur CMD",
-                "Load factor / Facteur de charge",
-                "Axle factor / Facteur d’essieu",
-                "Front axle x / x essieu avant (m)",
-                "Direction",
-            ]
-        )
-        nx = len(result["x"])
-        for effect, offset in (("V", 0), ("M", nx), ("D", 2 * nx)):
-            for i, x in enumerate(result["x"]):
-                for sense in ("min", "max"):
-                    case = result["case_" + sense][offset + i]
-                    cases.append(
-                        [
-                            x,
-                            result["sides"][i],
-                            effect,
-                            sense,
-                            result[sense][effect][i],
-                            case["case"],
-                            (
-                                "spans/travées "
-                                + ", ".join(map(str, case["spans"]))
-                                + f" · s = {case['loaded_length']:.2f} m"
-                                + f" · p = {case['intensity']:.3f} kPa"
-                                if case["case"] == "pedestrian"
-                                else "–".join(map(str, case["axles"]))
-                            ),
-                            case["factor"],
-                            result["model"]["live"].get("factor", 1),
-                            (
-                                # v1.05: per-span axle factor, by station.
-                                result["model"]["live"]["axle_factors"][
-                                    result["span_ids"][i]
-                                ]
-                                if result["model"]["live"].get("axle_per_span")
-                                else result["model"]["live"].get("axle_factor", 1)
-                            ),
-                            case["position"],
-                            case["direction"],
-                            case.get("reduction", 1.0),
-                            case.get("second_position"),
-                            case.get("gap"),
-                        ]
-                    )
-        for column, label in enumerate(
-            ["Réduction / Reduction", "x₂ (m)", "Entre camions / Clear gap (m)"], 13
-        ):
-            cases.cell(1, column, label)
-        # Range columns preserve the original station/reaction column positions.
-        for column, (key, unit) in enumerate(
-            (("V", "kN"), ("M", "kN·m"), ("D", "mm")), 14
-        ):
-            ws.cell(1, column, f"Δ{key} ({unit})")
-            for row, station in enumerate(result["table"], 2):
-                ws.cell(row, column, station[f"{key}_max"] - station[f"{key}_min"])
-    if model.distribution.enabled:
-        distribution_sheet(wb, model, language)
+
+
+def governing_sheet(wb, result, language):
+    cases = wb.create_sheet(
+        "Cas déterminants" if language == "fr" else "Governing cases"
+    )
+    cases.append(
+        [
+            "x (m)",
+            "Side / Côté",
+            "Effect / Effet",
+            "Min/Max",
+            "Value / Valeur",
+            "Case / Cas",
+            "Axles / Essieux",
+            "DLA factor / Facteur CMD",
+            "Load factor / Facteur de charge",
+            "Axle factor / Facteur d’essieu",
+            "Front axle x / x essieu avant (m)",
+            "Direction",
+        ]
+    )
+    nx = len(result["x"])
+    for effect, offset in (("V", 0), ("M", nx), ("D", 2 * nx)):
+        for i, x in enumerate(result["x"]):
+            for sense in ("min", "max"):
+                case = result["case_" + sense][offset + i]
+                cases.append(
+                    [
+                        x,
+                        result["sides"][i],
+                        effect,
+                        sense,
+                        result[sense][effect][i],
+                        case["case"],
+                        (
+                            "spans/travées "
+                            + ", ".join(map(str, case["spans"]))
+                            + f" · s = {case['loaded_length']:.2f} m"
+                            + f" · p = {case['intensity']:.3f} kPa"
+                            if case["case"] == "pedestrian"
+                            else "–".join(map(str, case["axles"]))
+                        ),
+                        case["factor"],
+                        result["model"]["live"].get("factor", 1),
+                        (
+                            # v1.05: per-span axle factor, by station.
+                            result["model"]["live"]["axle_factors"][
+                                result["span_ids"][i]
+                            ]
+                            if result["model"]["live"].get("axle_per_span")
+                            else result["model"]["live"].get("axle_factor", 1)
+                        ),
+                        case["position"],
+                        case["direction"],
+                        case.get("reduction", 1.0),
+                        case.get("second_position"),
+                        case.get("gap"),
+                    ]
+                )
+    for column, label in enumerate(
+        ["Réduction / Reduction", "x₂ (m)", "Entre camions / Clear gap (m)"], 13
+    ):
+        cases.cell(1, column, label)
+
+
+def range_columns(ws, result):
+    # Range columns preserve the original station/reaction column positions.
+    for column, (key, unit) in enumerate((("V", "kN"), ("M", "kN·m"), ("D", "mm")), 14):
+        ws.cell(1, column, f"Δ{key} ({unit})")
+        for row, station in enumerate(result["table"], 2):
+            ws.cell(row, column, station[f"{key}_max"] - station[f"{key}_min"])
+
+
+def model_sheet(wb, result, language, model, info, single):
+    """Name, date, warning, assumptions and the model itself."""
     meta = wb.create_sheet("Modèle" if language == "fr" else "Model")
     meta.append(["QuickerBridge", APP_VERSION])
     # v0.9.96: model name and export date (also in the file name).
-    info = info or {}
     fr = language == "fr"
     meta.append(["Nom du modèle" if fr else "Model name", info.get("name") or ""])
     meta.append(["Date d’export" if fr else "Export date", info.get("exported") or ""])
     meta.append(["Warning / Avertissement", WARNING[language]])
     meta.append(["Version", f"QuickerBridge {APP_VERSION} · {RELEASE_DATE} · {AUTHOR}"])
-    if thermal:
-        thermal_input = result["model"]["thermal"]
-        imposed = thermal_input.get("imposed", "thermal")
-        if imposed == "thermal":
-            meta.append(
-                [
-                    "Load case / Cas",
-                    "Thermal gradient only / Gradient thermique seulement",
-                ]
-            )
-            meta.append(["ΔT = Ttop − Tbottom (°C)", thermal_input["delta_T"]])
-            meta.append(["α (10⁻⁶/°C)", thermal_input["alpha_micro"]])
-            meta.append(
-                ["Thermal depth / Hauteur thermique (mm)", thermal_input["depth"]]
-            )
-        else:
-            meta.append(
-                [
-                    "Load case / Cas",
-                    "Slab shrinkage only / Retrait de la dalle seulement"
-                    if imposed == "shrinkage"
-                    else "Slab creep only / Fluage de la dalle seulement",
-                ]
-            )
-            if imposed == "creep":
-                meta.append(["φ", thermal_input["creep_phi"]])
-                meta.append(["σc (MPa)", thermal_input["creep_stress"]])
-            meta.append(
-                [
-                    "Slab shortening / Raccourcissement de la dalle (10⁻⁶)",
-                    result["meta"].get("slab_strain"),
-                ]
-            )
-            meta.append(
-                [
-                    "Long-term section / Section à long terme",
-                    f"{thermal_input['modular_factor']:g}n",
-                ]
-            )
-        meta.append(
-            ["Imposed curvature / Courbure imposée (1/m)", result["meta"]["curvature"]]
-        )
+    if result.get("kind") == "thermal":
+        _imposed_rows(meta, result)
     else:
-        vehicle = result["model"]["live"]["vehicle"]
-        dynamic_reference = (
-            "CAN/CSA S6-25 · 3.8.4.5.3"
-            if vehicle in ("CL625", "CL750QC")
-            else "AASHTO LRFD · 33% on axles"
-            if vehicle in ("HL93Truck", "HL93Tandem")
-            else "None / Aucun"
-            if vehicle in ("Cooper", "Maintenance")
-            else "User selection / Choix utilisateur"
-        )
-        live = result["model"]["live"]
-        if (
-            live.get("speed_control")
-            and live.get("dynamic")
-            and vehicle not in ("Cooper", "Maintenance")
-        ):
-            # v1.05: S6-25 14.9.3 controlled speed.
-            speed = {"le10": 0.30, "le25": 0.50, "le40": 0.75, "gt40": 1.00}
-            dynamic_reference += f" · S6-25 14.9.3 × {speed[live['speed']]:.2f}"
-        meta.append(["Dynamic allowance / CMD", dynamic_reference])
+        _live_rows(meta, result)
+    _scope_rows(meta, result)
+    if not single:
+        _envelope_rows(meta, result, model)
+    meta.append(["PyCBA", result["meta"]["pycba"]])
+    if result.get("kind") != "thermal":
+        meta.append(["Travel step / Pas (m)", result["meta"]["travel_step"]])
+    meta.append(["Model JSON", json.dumps(model.model_dump(), ensure_ascii=False)])
+    return meta
+
+
+def _imposed_rows(meta, result):
+    thermal_input = result["model"]["thermal"]
+    imposed = thermal_input.get("imposed", "thermal")
+    if imposed == "thermal":
         meta.append(
             [
-                "Live factors / Facteurs de surcharge",
-                f"load/charge = {result['model']['live'].get('factor', 1)}; "
-                "axle/essieu = "
-                + (
-                    ", ".join(
-                        f"T{k + 1} {f:g}" for k, f in enumerate(live["axle_factors"])
-                    )
-                    if live.get("axle_per_span")
-                    else f"{live.get('axle_factor', 1)}"
-                ),
+                "Load case / Cas",
+                "Thermal gradient only / Gradient thermique seulement",
+            ]
+        )
+        meta.append(["ΔT = Ttop − Tbottom (°C)", thermal_input["delta_T"]])
+        meta.append(["α (10⁻⁶/°C)", thermal_input["alpha_micro"]])
+        meta.append(["Thermal depth / Hauteur thermique (mm)", thermal_input["depth"]])
+    else:
+        meta.append(
+            [
+                "Load case / Cas",
+                "Slab shrinkage only / Retrait de la dalle seulement"
+                if imposed == "shrinkage"
+                else "Slab creep only / Fluage de la dalle seulement",
+            ]
+        )
+        if imposed == "creep":
+            meta.append(["φ", thermal_input["creep_phi"]])
+            meta.append(["σc (MPa)", thermal_input["creep_stress"]])
+        meta.append(
+            [
+                "Slab shortening / Raccourcissement de la dalle (10⁻⁶)",
+                result["meta"].get("slab_strain"),
             ]
         )
         meta.append(
             [
-                "Dead factors / Facteurs permanents",
-                "; ".join(
-                    f"{load['name']} = {load.get('factor', 1)}"
-                    for load in result["model"]["dead"]
-                ),
+                "Long-term section / Section à long terme",
+                f"{thermal_input['modular_factor']:g}n",
             ]
         )
-        self_weight = result["model"].get("self_weight", {})
-        meta.append(
-            [
-                "Girder self-weight / Poids propre des poutres",
-                (
-                    f"applied/appliqué · steel/acier 77 kN/m³ +{self_weight['steel_increase']} % · "
-                    f"NEBT +{self_weight['nebt_increase']} % · factor/facteur = {self_weight['factor']}"
-                    if self_weight.get("apply")
-                    else "not applied / non appliqué"
-                ),
-            ]
-        )
+    meta.append(
+        ["Imposed curvature / Courbure imposée (1/m)", result["meta"]["curvature"]]
+    )
+
+
+def _live_rows(meta, result):
+    vehicle = result["model"]["live"]["vehicle"]
+    dynamic_reference = (
+        "CAN/CSA S6-25 · 3.8.4.5.3"
+        if vehicle in ("CL625", "CL750QC")
+        else "AASHTO LRFD · 33% on axles"
+        if vehicle in ("HL93Truck", "HL93Tandem")
+        else "None / Aucun"
+        if vehicle in ("Cooper", "Maintenance")
+        else "User selection / Choix utilisateur"
+    )
+    live = result["model"]["live"]
+    if (
+        live.get("speed_control")
+        and live.get("dynamic")
+        and vehicle not in ("Cooper", "Maintenance")
+    ):
+        # v1.05: S6-25 14.9.3 controlled speed.
+        speed = {"le10": 0.30, "le25": 0.50, "le40": 0.75, "gt40": 1.00}
+        dynamic_reference += f" · S6-25 14.9.3 × {speed[live['speed']]:.2f}"
+    meta.append(["Dynamic allowance / CMD", dynamic_reference])
+    meta.append(
+        [
+            "Live factors / Facteurs de surcharge",
+            f"load/charge = {result['model']['live'].get('factor', 1)}; "
+            "axle/essieu = "
+            + (
+                ", ".join(f"T{k + 1} {f:g}" for k, f in enumerate(live["axle_factors"]))
+                if live.get("axle_per_span")
+                else f"{live.get('axle_factor', 1)}"
+            ),
+        ]
+    )
+    meta.append(
+        [
+            "Dead factors / Facteurs permanents",
+            "; ".join(
+                f"{load['name']} = {load.get('factor', 1)}"
+                for load in result["model"]["dead"]
+            ),
+        ]
+    )
+    self_weight = result["model"].get("self_weight", {})
+    meta.append(
+        [
+            "Girder self-weight / Poids propre des poutres",
+            (
+                f"applied/appliqué · steel/acier 77 kN/m³ +{self_weight['steel_increase']} % · "
+                f"NEBT +{self_weight['nebt_increase']} % · factor/facteur = {self_weight['factor']}"
+                if self_weight.get("apply")
+                else "not applied / non appliqué"
+            ),
+        ]
+    )
+
+
+def _scope_rows(meta, result):
     if result.get("ft"):
         ft = result["ft"]
         meta.append(
@@ -866,170 +921,170 @@ def excel_bytes(result, language="en", model=None, info=None):
             "1-D Euler–Bernoulli; one lane / une voie; gross homogeneous I-section / section en I homogène brute",
         ]
     )
-    if not single:
+
+
+def _envelope_rows(meta, result, model):
+    vehicle = result["model"]["live"]["vehicle"]
+    meta.append(
+        [
+            "Factors / Facteurs",
+            "Code dynamic/lane factors and the user load/axle factors are applied separately.",
+        ]
+    )
+    meta.append(
+        [
+            "Calculation sheets / Feuilles de calcul",
+            "D and L raw (unfactored; L includes the dynamic allowance and the "
+            "lane fractions), then αD, αL, k, FT, then Md = αD·D, "
+            "Ml = αL·FT·k·L and Md + Ml (= Stations). k and FT act on the whole "
+            "live load, axles and distributed load Lr; the DLA on the axles only. / "
+            "D et L bruts (non pondérés; L inclut le CMD et les fractions de "
+            "voie), puis αD, αL, k, FT, puis Md, Ml et Md + Ml (= Stations). "
+            "k et FT s’appliquent à toute la surcharge, essieux et charge "
+            "répartie Lr; le CMD aux essieux seulement.",
+        ]
+    )
+    extent = result["model"]["live"].get("lane_extent", "spans")
+    meta.append(
+        [
+            "Lane / Voie",
+            {
+                "full": "Companion UDL over the full bridge length / "
+                "charge répartie sur tout le pont.",
+                "spans": "Companion UDL on the spans that increase each effect "
+                "(S6 C3.8.4.1) / charge répartie sur les travées qui augmentent "
+                "chaque effet.",
+                "influence": "Companion UDL on the parts of each influence line "
+                "that increase the effect (S6 C3.8.4.1) / charge répartie sur les "
+                "parties de la ligne d’influence qui augmentent l’effet.",
+            }[extent],
+        ]
+    )
+    if result["model"]["live"].get("source") == "pedestrian":
+        ped = result["model"].get("pedestrian", {})
+        width = (result.get("vehicle") or {}).get("pedestrian_width")
         meta.append(
             [
-                "Factors / Facteurs",
-                "Code dynamic/lane factors and the user load/axle factors are applied separately.",
+                "Pedestrian load / Charge piétonnière (S6-25 3.8.9)",
+                "p = 4.25 (0.5 + √(5/s)) ≤ 4.25 kPa; "
+                f"width / largeur = {width if width is None else round(width, 3)} m; "
+                "every combination of loaded spans / toutes les combinaisons "
+                "de travées chargées"
+                + (
+                    "; or maintenance vehicle, not concomitant / ou véhicule "
+                    "d’entretien, non concomitant"
+                    if ped.get("maintenance")
+                    else ""
+                ),
             ]
         )
+    live = result["model"]["live"]
+    if vehicle == "CL625" and live.get("evaluation", "design") != "design":
+        level = live["evaluation"]
+        w = 625
+        q = {"A": 9, "B": 8, "CD": 7}[live.get("road_class", "A")]
         meta.append(
             [
-                "Calculation sheets / Feuilles de calcul",
-                "D and L raw (unfactored; L includes the dynamic allowance and the "
-                "lane fractions), then αD, αL, k, FT, then Md = αD·D, "
-                "Ml = αL·FT·k·L and Md + Ml (= Stations). k and FT act on the whole "
-                "live load, axles and distributed load Lr; the DLA on the axles only. / "
-                "D et L bruts (non pondérés; L inclut le CMD et les fractions de "
-                "voie), puis αD, αL, k, FT, puis Md, Ml et Md + Ml (= Stations). "
-                "k et FT s’appliquent à toute la surcharge, essieux et charge "
-                "répartie Lr; le CMD aux essieux seulement.",
+                "Evaluation / Évaluation (S6-25 14.9.1)",
+                f"Level / Niveau {level}: CL{level}-W, W = {w} kN "
+                f"({ {'1': 5, '2': 4, '3': 3}[level]} axles / essieux); "
+                f"lane / voie: 80 % axles + q = {q} kN/m "
+                f"(road class / classe de route "
+                f"{live.get('road_class', 'A').replace('CD', 'C/D')}).",
             ]
         )
-        extent = result["model"]["live"].get("lane_extent", "spans")
+    if (
+        vehicle == "CL750QC"
+        and model.live.mtq_auto
+        and (live.get("evaluation", "design") == "design")
+    ):
         meta.append(
             [
-                "Lane / Voie",
-                {
-                    "full": "Companion UDL over the full bridge length / "
-                    "charge répartie sur tout le pont.",
-                    "spans": "Companion UDL on the spans that increase each effect "
-                    "(S6 C3.8.4.1) / charge répartie sur les travées qui augmentent "
-                    "chaque effet.",
-                    "influence": "Companion UDL on the parts of each influence line "
-                    "that increase the effect (S6 C3.8.4.1) / charge répartie sur les "
-                    "parties de la ligne d’influence qui augmentent l’effet.",
-                }[extent],
+                "MTQ automatic fraction / Fraction MTQ automatique",
+                "CL-750-QC lane case, MTQ A2023-05: axles at 63 % for M+ at every station, V, single span "
+                "and reactions without deck continuity; 80 % for M−, reactions at continuous piers and "
+                "deflections.",
             ]
         )
-        if result["model"]["live"].get("source") == "pedestrian":
-            ped = result["model"].get("pedestrian", {})
-            width = (result.get("vehicle") or {}).get("pedestrian_width")
-            meta.append(
-                [
-                    "Pedestrian load / Charge piétonnière (S6-25 3.8.9)",
-                    "p = 4.25 (0.5 + √(5/s)) ≤ 4.25 kPa; "
-                    f"width / largeur = {width if width is None else round(width, 3)} m; "
-                    "every combination of loaded spans / toutes les combinaisons "
-                    "de travées chargées"
-                    + (
-                        "; or maintenance vehicle, not concomitant / ou véhicule "
-                        "d’entretien, non concomitant"
-                        if ped.get("maintenance")
-                        else ""
-                    ),
-                ]
-            )
-        live = result["model"]["live"]
-        if vehicle == "CL625" and live.get("evaluation", "design") != "design":
-            level = live["evaluation"]
-            w = 625
-            q = {"A": 9, "B": 8, "CD": 7}[live.get("road_class", "A")]
-            meta.append(
-                [
-                    "Evaluation / Évaluation (S6-25 14.9.1)",
-                    f"Level / Niveau {level}: CL{level}-W, W = {w} kN "
-                    f"({ {'1': 5, '2': 4, '3': 3}[level]} axles / essieux); "
-                    f"lane / voie: 80 % axles + q = {q} kN/m "
-                    f"(road class / classe de route "
-                    f"{live.get('road_class', 'A').replace('CD', 'C/D')}).",
-                ]
-            )
-        if (
-            vehicle == "CL750QC"
-            and model.live.mtq_auto
-            and (live.get("evaluation", "design") == "design")
-        ):
-            meta.append(
-                [
-                    "MTQ automatic fraction / Fraction MTQ automatique",
-                    "CL-750-QC lane case, MTQ A2023-05: axles at 63 % for M+ at every station, V, single span "
-                    "and reactions without deck continuity; 80 % for M−, reactions at continuous piers and "
-                    "deflections.",
-                ]
-            )
-        if vehicle in ("HL93Truck", "HL93Tandem") and model.live.two_trucks:
-            meta.append(
-                [
-                    "HL-93 · 90% · two trucks / deux camions",
-                    "Supplementary lane case for M− around interior piers and interior vertical R only; "
-                    "90% trucks + full-deck lane; 14 ft axle spacings; ≥50 ft clear headway; "
-                    "truck centres in adjacent spans. FHWA-HIF-16-002 Vol.20 §6.2.1.",
-                ]
-            )
+    if vehicle in ("HL93Truck", "HL93Tandem") and model.live.two_trucks:
         meta.append(
             [
-                "Envelope / Enveloppe",
-                "Each station/effect can have a different governing arrangement. Reactions are reported once per support.",
+                "HL-93 · 90% · two trucks / deux camions",
+                "Supplementary lane case for M− around interior piers and interior vertical R only; "
+                "90% trucks + full-deck lane; 14 ft axle spacings; ≥50 ft clear headway; "
+                "truck centres in adjacent spans. FHWA-HIF-16-002 Vol.20 §6.2.1.",
             ]
         )
-    meta.append(["PyCBA", result["meta"]["pycba"]])
-    if not thermal:
-        meta.append(["Travel step / Pas (m)", result["meta"]["travel_step"]])
-    meta.append(["Model JSON", json.dumps(model.model_dump(), ensure_ascii=False)])
-    for index, sheet in enumerate(wb):
-        sheet.freeze_panes = (
-            "D2"
-            if sheet is ws
-            else "D2"
-            if sheet is calc.get("R")
-            else "G2"
-            if sheet in calc.values()
-            else "A2"
+    meta.append(
+        [
+            "Envelope / Enveloppe",
+            "Each station/effect can have a different governing arrangement. Reactions are reported once per support.",
+        ]
+    )
+
+
+def format_sheet(sheet, index, stations, calc, meta):
+    sheet.freeze_panes = (
+        "D2"
+        if sheet is stations
+        else "D2"
+        if sheet is calc.get("R")
+        else "G2"
+        if sheet in calc.values()
+        else "A2"
+    )
+    sheet.sheet_properties.pageSetUpPr.fitToPage = True
+    sheet.page_setup.orientation = "landscape"
+    sheet.page_setup.paperSize = sheet.PAPERSIZE_A4
+    sheet.page_setup.fitToWidth = 1
+    sheet.page_setup.fitToHeight = 0
+    sheet.print_title_rows = "1:1"
+    sheet.sheet_properties.tabColor = "008378" if sheet in calc.values() else "102D41"
+    if sheet is not meta and sheet.max_row > 1:
+        table = Table(displayName=f"QBTable{index+1}", ref=sheet.dimensions)
+        table.tableStyleInfo = TableStyleInfo(
+            name="TableStyleMedium2", showRowStripes=True
         )
-        sheet.sheet_properties.pageSetUpPr.fitToPage = True
-        sheet.page_setup.orientation = "landscape"
-        sheet.page_setup.paperSize = sheet.PAPERSIZE_A4
-        sheet.page_setup.fitToWidth = 1
-        sheet.page_setup.fitToHeight = 0
-        sheet.print_title_rows = "1:1"
-        sheet.sheet_properties.tabColor = (
-            "008378" if sheet in calc.values() else "102D41"
+        sheet.add_table(table)
+    for cell in sheet[1]:
+        cell.fill = PatternFill("solid", fgColor="102D41")
+        cell.font = Font(name="Arial", size=10, color="FFFFFF", bold=True)
+        cell.alignment = Alignment(
+            wrap_text=True, vertical="center", horizontal="center"
         )
-        if sheet is not meta and sheet.max_row > 1:
-            table = Table(displayName=f"QBTable{index+1}", ref=sheet.dimensions)
-            table.tableStyleInfo = TableStyleInfo(
-                name="TableStyleMedium2", showRowStripes=True
-            )
-            sheet.add_table(table)
-        for cell in sheet[1]:
-            cell.fill = PatternFill("solid", fgColor="102D41")
-            cell.font = Font(name="Arial", size=10, color="FFFFFF", bold=True)
+        cell.border = Border(right=Side(style="thin", color="FFFFFF"))
+    sheet.row_dimensions[1].height = 42
+    for column in sheet.columns:
+        header = str(column[0].value or "")
+        sheet.column_dimensions[column[0].column_letter].width = min(
+            32, max(14, len(header) * 0.7)
+        )
+        for cell in column[1:]:
+            cell.font = Font(name="Arial", size=10, color="19384B")
             cell.alignment = Alignment(
-                wrap_text=True, vertical="center", horizontal="center"
+                vertical="center",
+                horizontal="right" if isinstance(cell.value, (float, int)) else "left",
             )
-            cell.border = Border(right=Side(style="thin", color="FFFFFF"))
-        sheet.row_dimensions[1].height = 42
-        for column in sheet.columns:
-            header = str(column[0].value or "")
-            sheet.column_dimensions[column[0].column_letter].width = min(
-                32, max(14, len(header) * 0.7)
-            )
-            for cell in column[1:]:
-                cell.font = Font(name="Arial", size=10, color="19384B")
-                cell.alignment = Alignment(
-                    vertical="center",
-                    horizontal="right"
-                    if isinstance(cell.value, (float, int))
-                    else "left",
-                )
-                if isinstance(cell.value, (float, int)):
-                    cell.number_format = "#,##0.000"
-                    if header in (
-                        "Span",
-                        "Travée",
-                        "Station",
-                        "Support",
-                        "Appui",
-                    ):
-                        cell.number_format = "0"
-                    elif "(kN" in header or header.startswith("Δ"):
-                        cell.number_format = "#,##0.00"
-                if isinstance(cell.value, str) and cell.value.startswith(
-                    ("=", "+", "-", "@")
+            if isinstance(cell.value, (float, int)):
+                cell.number_format = "#,##0.000"
+                if header in (
+                    "Span",
+                    "Travée",
+                    "Station",
+                    "Support",
+                    "Appui",
                 ):
-                    cell.value = "'" + cell.value
-        sheet.sheet_view.showGridLines = False
+                    cell.number_format = "0"
+                elif "(kN" in header or header.startswith("Δ"):
+                    cell.number_format = "#,##0.00"
+            if isinstance(cell.value, str) and cell.value.startswith(
+                ("=", "+", "-", "@")
+            ):
+                cell.value = "'" + cell.value
+    sheet.sheet_view.showGridLines = False
+
+
+def format_model_sheet(meta):
     meta.column_dimensions["A"].width = 36
     meta.column_dimensions["B"].width = 96
     for row in meta.iter_rows(min_row=2):
@@ -1038,6 +1093,3 @@ def excel_bytes(result, language="en", model=None, info=None):
         meta.row_dimensions[row[0].row].height = min(
             60, 16 * max(1, (len(text) + 90) // 91)
         )
-    buffer = BytesIO()
-    wb.save(buffer)
-    return buffer.getvalue()

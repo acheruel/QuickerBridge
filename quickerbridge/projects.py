@@ -10,7 +10,7 @@ from .version import APP_VERSION
 
 
 FORMAT = "QuickerBridgeProject"
-SCHEMA_VERSION = 22
+SCHEMA_VERSION = 23
 MAX_PROJECT_BYTES = 1024 * 1024
 
 
@@ -85,6 +85,15 @@ def validate_project(text: str) -> dict:
         raw["model"].pop("support_length", None)
     if version < 17 and isinstance(raw.get("model"), dict):
         raw["model"]["precision"] = "auto"
+    if version == 22 and isinstance(raw.get("model"), dict):
+        # v1.08 could check a double bearing stiffener with the Eurocode; since
+        # v1.09 the program follows S6 only. Ft = 0 at the ends is the safe side.
+        resistance = raw["model"].get("resistance")
+        if isinstance(resistance, dict):
+            resistance.pop("end_post_spacing", None)
+            resistance.pop("end_post_area", None)
+            if resistance.get("end_panel") == "post":
+                resistance["end_panel"] = "free"
     if version < 5 and isinstance(raw.get("model"), dict):
         # Before v0.8.6 the girder self-weight was never added automatically;
         # older projects keep the results they were saved with.

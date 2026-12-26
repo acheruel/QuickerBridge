@@ -1,11 +1,18 @@
-name: Checks and build
+name: Tests, site and release
 
+# Every pull request is tested. On main, the site is published only when all the
+# tests pass, then a release is created for a new version number.
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  test:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -15,12 +22,109 @@ jobs:
           cache: pip
       - run: python -m pip install -r requirements.txt
       - run: python -m black --check quickerbridge tests build_portable.py launch.py
-      - run: python -m pytest tests vendor/pycba/tests/test_nonprismatic.py -q
-      # Same suite in the browser configuration: no matplotlib, NumPy-only SciPy subset.
+      # The build pre-computes the default model and writes every generated file.
+      - run: python build_portable.py
+      - run: for f in dist/*.js dist/js/*.js; do node --check "$f" || exit 1; done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: portable
+          path: |
+            QuickerBridge-v*.html
+            release/*.zip
+            release/SHA256SUMS.txt
+      - uses: actions/upload-pages-artifact@v4
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: dist
+
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: native
+          # Browser configuration: no matplotlib, NumPy-only SciPy subset.
+          - name: browser configuration
+            stub: "1"
+    name: python (${{ matrix.name }})
+    env:
+      QB_MPL_STUB: ${{ matrix.stub }}
+      QB_SCIPY_LITE: ${{ matrix.stub }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install -r requirements.txt
       - run: python -m pytest tests -q
+      - if: matrix.name == 'native'
+        run: python -m pytest vendor/pycba/tests/test_nonprismatic.py -q
+
+  browser:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: portable
+      - run: npm install --no-save --no-package-lock playwright@1.66.1
+      - run: npx playwright install --with-deps chromium
+      - run: node tests/browser/smoke.cjs
+
+  # The one check to require on main (Settings > Rules).
+  test:
+    if: always()
+    needs: [build, python, browser]
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "$RESULTS" = "success success success"
         env:
-          QB_MPL_STUB: "1"
-          QB_SCIPY_LITE: "1"
-      - run: python build_portable.py --no-release
-      - run: for f in dist/js/*.js; do node --check "$f"; done
-      - run: for f in dist/*.js; do node --check "$f"; done
+          RESULTS: ${{ needs.build.result }} ${{ needs.python.result }} ${{ needs.browser.result }}
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          name: portable
+          path: portable
+      - name: Create the release of a new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^APP_VERSION = "\(.*\)"/\1/p' quickerbridge/version.py)
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is already released"
+            exit 0
+          fi
+          awk -v title="## What's new in $version" \
+            '$0 == title {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > notes.md
+          gh release create "v$version" --target "$GITHUB_SHA" \
+            --title "QuickerBridge v$version" --notes-file notes.md \
+            portable/QuickerBridge-v*.html portable/release/*.zip \
+            portable/release/SHA256SUMS.txt

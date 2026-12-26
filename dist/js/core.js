@@ -1,6 +1,16 @@
 "use strict";
 // Shared helpers: number inputs (QuickerUnits style), floating windows, menus, accessibility, errors.
 
+// --- Events between modules (v1.09) ---------------------------------------------
+// A function has one definition, in its own file. A feature that must follow it
+// registers here instead of replacing it: qbOn('results',fn). The handlers run
+// in the order of the files, after the function has finished. Events: language,
+// inputs, results, resistance, project-state, project-opening, project-opened,
+// section-props.
+const qbHandlers=new Map();
+function qbOn(event,fn){if(!qbHandlers.has(event))qbHandlers.set(event,[]);qbHandlers.get(event).push(fn);}
+function qbEmit(event,...args){for(const fn of qbHandlers.get(event)||[])fn(...args);}
+
 // French by default (v0.9.5: new key, older stored choices are dropped).
 // v0.9.96: a saved choice first, else the browser languages (French by default).
 function initialLanguage(){let saved=null;try{saved=localStorage.getItem("qb-language-v095");}catch(e){}if(saved==="en"||saved==="fr")return saved;const list=(navigator.languages&&navigator.languages.length?navigator.languages:[navigator.language||""]).map(l=>String(l).toLowerCase().slice(0,2));return list.find(l=>l==="fr"||l==="en")||"fr";}
@@ -49,6 +59,14 @@ function qbFloat(dlg){
   dlg.style.left=`${Math.max(8,(innerWidth-w)/2+off)}px`;dlg.style.top=`${Math.max(8,56+off)}px`;
  }
  dlg.style.zIndex=++qbFloatZ;
+ // The title is the accessible name of the window.
+ const title=dlg.querySelector('.sp-head b');if(title){title.id=title.id||`${dlg.id}-title`;dlg.setAttribute('aria-labelledby',title.id);}
+ dlg.querySelectorAll('.sp-close').forEach(x=>{x.setAttribute('aria-label',t('close'));x.title=t('close');});
+ if(!dlg.dataset.inView){
+  dlg.dataset.inView='1';qbInView?.observe(dlg);let tm=0;
+  new MutationObserver(()=>{clearTimeout(tm);tm=setTimeout(()=>qbKeepInView(dlg),60);}).observe(dlg,{childList:true,subtree:true});
+ }
+ qbKeepInView(dlg);[60,300,900].forEach(delay=>setTimeout(()=>qbKeepInView(dlg),delay));
 }
 function showError(message,transient=false){const box=$('#error');box.textContent=message;box.classList.remove('hidden');clearTimeout(errorTimer);if(transient)errorTimer=setTimeout(()=>box.classList.add('hidden'),6000);}
 function closeMenus(except=null){$$('.qb-menu.open').forEach(m=>{if(m!==except){m.classList.remove('open');m.querySelector('[data-menu-toggle]')?.setAttribute('aria-expanded','false');}});}
@@ -84,6 +102,7 @@ function qbEdge(dlg,e){const r=dlg.getBoundingClientRect();let s='';if(e.clientY
 // switched on, a longer sheet) or the window shrinks, they slide back up so
 // their bottom edge stays visible; the height is capped by CSS and the body
 // scrolls.
+const qbInView=window.ResizeObserver?new ResizeObserver(entries=>entries.forEach(e=>qbKeepInView(e.target))):null;
 function qbKeepInView(dlg){
  if(!dlg?.open||dlg.classList.contains('dragging')||dlg.classList.contains('resizing'))return;
  const r=dlg.getBoundingClientRect(),m=8;

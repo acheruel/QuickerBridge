@@ -121,6 +121,10 @@ function renderDeltaCharts(cfg,X,total){
  $$('#charts .plot').forEach(svg=>svg.addEventListener('pointermove',chartHover));
 }
 function renderCharts() {
+ drawCharts();
+ try{jointChartMarks();}catch(e){console.warn(e);}
+}
+function drawCharts() {
  if(!result)return;
  if(display==='influence'&&result.kind!=='thermal'){renderInfluence();return;}
  const thermal=result.kind==='thermal',graph=!thermal&&snap&&display==='snapshot'?(snap.plot||snap):null;
@@ -210,6 +214,7 @@ function chartClick(e) {
  if(e.detail>1)return;clearTimeout(window.qbClickTimer);window.qbClickTimer=setTimeout(()=>inspectCase(offset+i,sense),260);
 }
 async function inspectCase(index,sense,position=null) {
+ lastCase=position===null&&result?{index,sense}:null;
  if(!result||result.kind==='thermal'||$('#excel').disabled)return;
  stopAnimation();const token=++snapRevision;
  try{
